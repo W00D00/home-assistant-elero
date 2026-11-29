@@ -1,0 +1,58 @@
+[project]
+name = "home-assistant-elero"
+version = "4.0.0"
+description = "Elero Centero Transmitter Stick integration for Home Assistant"
+requires-python = ">=3.14"
+
+[dependency-groups]
+test = [
+  "pytest-homeassistant-custom-component",
+  "pyserial>=3.4",
+  "ruff",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+extend-exclude = ["config"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PL", "RUF", "D"]
+ignore = [
+  "D203",
+  "D213",
+  "PLR0911",
+  "PLR0912",
+  "PLR0913",
+  "PLR0917",
+  "PLR2004",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "PLC0415"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["custom_components"]
+section-order = [
+  "future",
+  "standard-library",
+  "third-party",
+  "homeassistant",
+  "first-party",
+  "local-folder",
+]
+combine-as-imports = true
+split-on-trailing-comma = false
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort.sections]
+homeassistant = ["homeassistant"]

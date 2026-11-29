@@ -1,0 +1,176 @@
+{
+  "config": {
+    "flow_title": "Elero Transmitter {serial_number}",
+    "step": {
+      "user": {
+        "title": "Elero Transmitter Stick",
+        "description": "Wie ist der Elero Centero Transmitter Stick angeschlossen?",
+        "menu_options": {
+          "serial": "USB / serielle Schnittstelle",
+          "remote": "Netzwerk (ser2net)"
+        }
+      },
+      "serial": {
+        "title": "USB-Transmitter-Stick",
+        "data": {
+          "device_path": "Serielle Schnittstelle",
+          "serial_number": "Seriennummer",
+          "add_channels": "Für jeden eingelernten Kanal ein Cover anlegen"
+        },
+        "data_description": {
+          "device_path": "Am besten den Pfad unter /dev/serial/by-id verwenden, er ändert sich nach einem Neustart nicht.",
+          "serial_number": "Nur nötig, wenn der Stick nicht automatisch erkannt wird."
+        }
+      },
+      "remote": {
+        "title": "Transmitter-Stick im Netzwerk",
+        "data": {
+          "address": "Adresse",
+          "serial_number": "Seriennummer",
+          "add_channels": "Für jeden eingelernten Kanal ein Cover anlegen"
+        },
+        "data_description": {
+          "address": "host:port des ser2net-Servers, z. B. 192.168.1.10:2000."
+        }
+      },
+      "usb_confirm": {
+        "title": "Elero Transmitter Stick gefunden",
+        "description": "Den Elero Transmitter Stick {serial_number} an {device_path} einrichten?",
+        "data": {
+          "add_channels": "Für jeden eingelernten Kanal ein Cover anlegen"
+        }
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "data": {
+          "device_path": "Serielle Schnittstelle",
+          "address": "Adresse"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zum Transmitter Stick fehlgeschlagen.",
+      "serial_number_required": "Die Seriennummer wurde nicht erkannt, bitte eingeben.",
+      "wrong_stick": "Dieser Port gehört zu einem anderen Sender-Stick (andere Seriennummer)."
+    },
+    "abort": {
+      "already_configured": "Dieser Transmitter Stick ist bereits eingerichtet.",
+      "no_serial_number": "Das gefundene Gerät hat keine Seriennummer.",
+      "reconfigure_successful": "Die Verbindung wurde geändert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Covers und Gruppen",
+        "description": "Alle Covers und Elero-Gruppen sind Entitäten des Transmitter-Geräts.",
+        "menu_options": {
+          "add_cover": "Cover hinzufügen",
+          "edit_cover": "Cover ändern",
+          "remove_covers": "Covers entfernen",
+          "add_group": "Elero-Gruppe hinzufügen",
+          "edit_group": "Elero-Gruppe ändern",
+          "remove_groups": "Elero-Gruppen entfernen"
+        }
+      },
+      "add_cover": {
+        "title": "Cover hinzufügen",
+        "data": {
+          "name": "Name",
+          "channel": "Kanal",
+          "device_class": "Typ",
+          "supported_features": "Unterstützte Funktionen"
+        }
+      },
+      "edit_cover": {
+        "title": "Cover ändern",
+        "data": {
+          "channel": "Cover"
+        }
+      },
+      "cover_details": {
+        "title": "Cover ändern (Kanal {channel})",
+        "data": {
+          "name": "Name",
+          "device_class": "Typ",
+          "supported_features": "Unterstützte Funktionen"
+        }
+      },
+      "remove_covers": {
+        "title": "Covers entfernen",
+        "description": "Die Entitäten der gewählten Covers werden entfernt. Gruppen behalten ihre übrigen Covers.",
+        "data": {
+          "channels": "Covers"
+        }
+      },
+      "add_group": {
+        "title": "Elero-Gruppe hinzufügen",
+        "description": "Eine Elero-Gruppe sendet einen einzigen Funkbefehl an alle gewählten Kanäle, die Rollos fahren also gleichzeitig. Experimentell: Manche Empfänger reagieren auf Gruppenbefehle nicht zuverlässig.",
+        "data": {
+          "name": "Name",
+          "channels": "Covers",
+          "supported_features": "Unterstützte Funktionen"
+        }
+      },
+      "edit_group": {
+        "title": "Elero-Gruppe ändern",
+        "data": {
+          "id": "Gruppe"
+        }
+      },
+      "group_details": {
+        "title": "Elero-Gruppe ändern",
+        "data": {
+          "name": "Name",
+          "channels": "Covers",
+          "supported_features": "Unterstützte Funktionen"
+        }
+      },
+      "remove_groups": {
+        "title": "Elero-Gruppen entfernen",
+        "data": {
+          "groups": "Gruppen"
+        }
+      }
+    },
+    "error": {
+      "select_two_channels": "Mindestens zwei Covers auswählen."
+    },
+    "abort": {
+      "no_free_channels": "Alle Kanäle dieses Transmitters sind bereits belegt."
+    }
+  },
+  "selector": {
+    "device_class": {
+      "options": {
+        "awning": "Markise",
+        "interior_shading": "Innenbeschattung",
+        "roller_shutter": "Rollladen",
+        "rolling_door": "Rolltor",
+        "venetian_blind": "Raffstore / Jalousie"
+      }
+    },
+    "supported_features": {
+      "options": {
+        "up": "Auf",
+        "down": "Ab",
+        "stop": "Stopp",
+        "set_position": "Position setzen (0 ab, 25 Lüftung, 75 Zwischenposition, 100 auf)",
+        "open_tilt": "Lamellen öffnen (Zwischenposition)",
+        "close_tilt": "Lamellen schließen (Lüftungsposition)",
+        "stop_tilt": "Lamellen stoppen",
+        "set_tilt_position": "Lamellenposition setzen"
+      }
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "Elero-YAML-Konfiguration ist veraltet",
+      "description": "Deine Elero-Transmitter und -Covers aus YAML wurden in die UI übernommen. Entferne den Abschnitt `{domain}:` und alle Covers mit `platform: {domain}` aus der configuration.yaml und starte Home Assistant neu."
+    },
+    "yaml_import_incomplete": {
+      "title": "Elero-YAML-Konfiguration konnte nicht vollständig übernommen werden",
+      "description": "Teile deiner Elero-YAML-Konfiguration konnten nicht in die UI übernommen werden:\n\n{problems}\n\nBehebe das Problem (z. B. Stick anstecken) und starte Home Assistant neu, oder lege die fehlenden Sender und Rollläden in der UI an. Entferne die YAML-Konfiguration noch nicht."
+    }
+  }
+}

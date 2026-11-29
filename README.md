@@ -24,6 +24,8 @@ To use the receiver control of the Home Assistant, at least one receiver must be
 
 1. According to the [documentation of the Elero USB Transmitter](https://www.elero.com/en/downloads-service/downloads/?tx_avelero_downloads%5Baction%5D=search&tx_avelero_downloads%5Blanguage%5D=0&tx_avelero_downloads%5Bquery%5D=stick&tx_avelero_downloads%5Barchive%5D=&cHash=dd3c489f199ddf8e24e38a1d897d2812), more Elero devices could be controlled at the same time with one command. However, It does not work. This causes many timing and control problems. I tried to contact with Elero via mail however the company has so far given no answer to my question about this error.
 
+   Since 4.0.0 the integration can send such group commands (*Elero groups*, experimental). Tested directly on the serial port with my stick (29.11.2026): an Easy Send to channels 1 and 2 (`aa054c000320e2`) moved only channel 2, also with four seconds of silence afterwards, and the stick sent no answer. A single-channel command is confirmed within 0.2 s. The radio protocol itself supports group telegrams, so the limit is the stick's firmware. Group commands are sent once without waiting for an answer.
+
 
 # Elero features
 
@@ -36,7 +38,88 @@ The Elero Transmitter stick supports the following Elero device features:
 
 ---
 
-# Configuration of Elero platform
+# Configuration via the UI
+
+Since version 4.0.0 the integration is set up in the Home Assistant UI:
+**Settings → Devices & services → Add integration → Elero**.
+
+1. **Transmitter:** choose *USB / serial port* or *Network (ser2net)*.
+   - USB: select the serial port. The `/dev/serial/by-id/...` path is preferred
+     because it does not change after a reboot. The serial number is detected
+     automatically for the Elero Transmitter Stick. A plugged-in stick is also
+     discovered automatically and offered on the integrations page.
+   - Network: enter `host:port` of the ser2net server and the serial number of the stick.
+   - Optionally a cover is created for every channel that is taught to the stick.
+2. **Covers:** open *Configure* on the transmitter entry and choose *Add cover*. Pick a
+   channel (only taught, unused channels are offered), the type and the supported
+   functions. *Change cover* and *Remove covers* are in the same menu.
+3. **Elero groups (experimental):** in the same menu, use *Add Elero group* to combine two or more
+   covers of the same transmitter. A group sends **one** radio telegram to all its
+   channels (the protocol addresses channels with a bit mask), so the covers move
+   at the same time instead of one after another. The group's state is derived from
+   its members. **Tested with my stick, only the highest channel of the
+   group moves**, see *Limitations*. Use a Home Assistant `cover` group of the single
+   covers instead unless your stick behaves differently.
+
+Every transmitter is one device; its covers and groups are entities of that device.
+The receivers cannot be identified over the air (only the channel is known), so they
+are no devices of their own. Each entity has its own name and can have its own area.
+Home Assistant shows every entity name after its device name, so the device name is
+kept short: the first transmitter is called *Elero* (e.g. *Elero Kitchen*), any
+further one `Elero <serial number>`. Rename the device to change that.
+
+*Change* and *Remove* entries for groups appear in the *Configure* menu once at least
+one group exists; groups need at least two covers.
+Unique IDs are `<serial number>_<channel>` for covers (same as in version 3.x) and
+`<serial number>_group_<group id>` for groups.
+
+The connection of a transmitter (serial port or ser2net address) can be changed with
+*Reconfigure* on the transmitter entry. If a local stick moves to another port, the
+integration finds it again by its serial number.
+
+## Migration from the YAML configuration
+
+An existing YAML configuration (`elero:` and `cover:` entries with `platform: elero`)
+is imported automatically on the first start of version 4.0.0:
+
+- one config entry per transmitter, local sticks are matched by serial number,
+- one cover per configured channel with its name, type and supported functions,
+- existing entities are taken over: as the unique IDs stay the same, entity IDs,
+  custom names, areas and the history are kept.
+
+The YAML is imported once per transmitter. If a transmitter has already been set up in
+the UI, only channels that are not configured yet are added, so changes made in the UI
+are not overwritten. Afterwards, the YAML is ignored: covers you delete in the UI do not
+come back, and changes to the YAML have no effect.
+
+Pre-release builds of 4.0.0 stored covers and groups as config subentries with a
+device per cover. They are migrated automatically: covers and groups move to the
+options, all entities move to the transmitter device and the name and area given to
+a cover device move to its entity.
+
+A repair issue reminds you to remove the YAML afterwards. If parts of the YAML could not
+be imported (for example because the stick was not plugged in or a cover references an
+unknown transmitter), a repair issue lists them instead — fix the problem and restart
+Home Assistant, or add the missing parts in the UI, before you remove the YAML.
+
+Changes compared to version 3.x:
+
+- The cover state is the standard Home Assistant cover state (`open`, `closed`,
+  `opening`, `closing`). The former extra states `intermediate`, `stopped`,
+  `ventilation/tilt` and `undefined` are no longer used as entity state; the raw
+  Elero state is still available in the `elero_state` attribute.
+- The device classes are more specific: `venetian blind` → `blind`,
+  `roller shutter` → `shutter`, `awning` → `awning`, `interior shading` → `shade`,
+  `rolling door` → `garage` (before, everything except rolling doors was `window`).
+- The `ELERO_DEVICE`/`ELERO_SERIAL_NUMBER` environment variables are no longer read;
+  select the port in the UI instead.
+
+---
+
+# Legacy YAML configuration of the Elero platform
+
+> The YAML configuration is deprecated and only used for the import into the UI configuration (see above).
+
 As many transmitters can be used as many needed.
 You could use as many transmitters as you want. So, you can control more than 15 devices. The connected transmitter stickes are discoveried by automaticly, so by default you do not need to configure them.
 In some special cases, you can configure every Elero USB Transmitter stick in your installation, add and setup the following settings to your `configuration.yaml` file to every stick:
@@ -118,7 +201,7 @@ elero:
 
 ---
 
-# Configuration of the Elero cover component
+# Legacy YAML configuration of the Elero cover component
 
 To enable an Elero component like a covers in an installation, add the following to into the `configuration.yaml` file:
 
@@ -335,7 +418,24 @@ Feature branches with lots of small commits (especially titled "oops", "fix typo
 
 ---
 
+# Development
+
+The tests are not part of the integration (`custom_components/elero`) and are not
+installed into Home Assistant. They use
+[pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component)
+and an emulated Transmitter Stick:
+
+```bash
+uv venv
+uv pip install pytest-homeassistant-custom-component pyserial ruff
+.venv/bin/ruff format --check . && .venv/bin/ruff check .
+.venv/bin/pytest
+```
+
+---
+
 # Version
+* 4.0.0 - Configuration via the UI (config flow with USB discovery), covers and experimental Elero groups (one unconfirmed telegram per group command; the tested stick moves only the highest channel) managed in the options of the transmitter, one device per transmitter, automatic import of the YAML configuration, tests
 * 3.3.1 - March 11, 2023 [Fix Deprecated Constant Usage](https://github.com/W00D00/home-assistant-elero/pull/45)
 * 3.3 - May 12, 2023 [Using remote transmitter with ser2net](https://github.com/W00D00/home-assistant-elero/pull/40) & [Fix execution on HA2023.5.](https://github.com/W00D00/home-assistant-elero/pull/43)
 * 3.2.2 - November 17, 2022 [Introduce the unique ID](https://github.com/W00D00/home-assistant-elero/pull/38)
@@ -441,14 +541,13 @@ Helper script `list_ports.py` to show information of the USB device
 from serial.tools import list_ports
 
 if __name__ == "__main__":
-  
-  for cp in list_ports.comports():
-    print(cp)
-    print("Device:", cp.device)
-    print("Serial Number:", cp.serial_number)
-    print("Product:", cp.product)
-    print("Manufacturer:", cp.manufacturer)
-    print("----")
+    for cp in list_ports.comports():
+        print(cp)
+        print("Device:", cp.device)
+        print("Serial Number:", cp.serial_number)
+        print("Product:", cp.product)
+        print("Manufacturer:", cp.manufacturer)
+        print("----")
 ```
 
 
