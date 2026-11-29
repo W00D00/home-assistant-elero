@@ -24,7 +24,11 @@ from homeassistant.const import (
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -343,7 +347,31 @@ class EleroCover(CoverEntity):
         Not done with update_before_add, as polling all channels of a slow
         stick would delay the platform setup.
         """
+        self._async_drop_duplicate_name()
         self.async_schedule_update_ha_state(force_refresh=True)
+
+    @callback
+    def _async_drop_duplicate_name(self) -> None:
+        """Drop an entity name that repeats the device name.
+
+        The YAML import uses the custom name of a legacy entity as device name.
+        The entity name would be appended to it ("<name> <name>"). An entity
+        without a name of its own cannot have an area of its own either, so
+        the area moves to the device.
+        """
+        entry = self.registry_entry
+        device = self.device_entry
+        if entry is None or device is None or not entry.name:
+            return
+        if entry.name != (device.name_by_user or device.name):
+            return
+        if entry.area_id and not device.area_id:
+            dr.async_get(self.hass).async_update_device(
+                device.id, area_id=entry.area_id
+            )
+        er.async_get(self.hass).async_update_entity(
+            entry.entity_id, name=None, area_id=None
+        )
 
     async def async_will_remove_from_hass(self) -> None:
         """Unregister the channel callback."""

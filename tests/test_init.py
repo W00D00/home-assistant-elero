@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_DEVICE_CLASS
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
+    area_registry as ar,
     device_registry as dr,
     entity_registry as er,
     issue_registry as ir,
@@ -164,7 +165,10 @@ async def test_yaml_import_takes_over_existing_entities(
         suggested_object_id="livingroom_door",
         original_name="livingroom_door",
     )
-    entity_registry.async_update_entity(legacy.entity_id, name="Wohnzimmer Tür")
+    area = ar.async_get(hass).async_create("Wohnzimmer")
+    entity_registry.async_update_entity(
+        legacy.entity_id, name="Wohnzimmer Tür", area_id=area.id
+    )
     assert legacy.config_entry_id is None
 
     assert await async_setup_component(hass, DOMAIN, YAML_CONFIG)
@@ -194,6 +198,11 @@ async def test_yaml_import_takes_over_existing_entities(
     taken_over = entity_registry.async_get(legacy.entity_id)
     assert taken_over.entity_id == "cover.livingroom_door"
     assert taken_over.name is None
+    # The area moved to the device, the entity follows it.
+    assert taken_over.area_id is None
+    device = dr.async_get(hass).async_get(taken_over.device_id)
+    assert device.area_id == area.id
+    assert device.name == "Wohnzimmer Tür"
     assert taken_over.config_entry_id == entry.entry_id
     assert taken_over.device_id is not None
     state = hass.states.get("cover.livingroom_door")

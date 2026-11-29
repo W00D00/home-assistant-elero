@@ -392,14 +392,10 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
             DOMAIN, serial_number
         )
         if entry is None:
-            subentries = _dedupe(subentries)
-            _move_custom_names_to_devices(
-                self.hass, serial_number, custom_names, subentries
-            )
             return self.async_create_entry(
                 title=transmitter_title(serial_number),
                 data=data,
-                subentries=subentries,
+                subentries=_dedupe(subentries),
             )
 
         if entry.data.get(CONF_YAML_IMPORTED):
@@ -410,7 +406,6 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         existing = {sub.unique_id for sub in entry.subentries.values()}
         new = [sub for sub in _dedupe(subentries) if sub["unique_id"] not in existing]
-        _move_custom_names_to_devices(self.hass, serial_number, custom_names, new)
         for sub in new:
             self.hass.config_entries.async_add_subentry(
                 entry,
@@ -483,7 +478,11 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 def _legacy_custom_names(hass: HomeAssistant, serial_number: str) -> dict[int, str]:
-    """Return the names users gave legacy (YAML) cover entities, by channel."""
+    """Return the names users gave legacy (YAML) cover entities, by channel.
+
+    They become the cover (device) names; the cover entity then drops its
+    duplicate name when it is added.
+    """
     registry = er.async_get(hass)
     names: dict[int, str] = {}
     for channel in range(MIN_CHANNEL, MAX_CHANNEL + 1):
@@ -496,29 +495,6 @@ def _legacy_custom_names(hass: HomeAssistant, serial_number: str) -> dict[int, s
         if entity and entity.config_entry_id is None and entity.name:
             names[channel] = entity.name
     return names
-
-
-def _move_custom_names_to_devices(
-    hass: HomeAssistant,
-    serial_number: str,
-    custom_names: dict[int, str],
-    subentries: list[ConfigSubentryData],
-) -> None:
-    """Clear the entity names that become the device (subentry) names.
-
-    The entities use the device name. A name kept on the entity would be
-    appended to the device name ("<device> <entity name>").
-    """
-    registry = er.async_get(hass)
-    for sub in subentries:
-        channel = sub["data"][CONF_CHANNEL]
-        if channel not in custom_names:
-            continue
-        entity_id = registry.async_get_entity_id(
-            "cover", DOMAIN, f"{serial_number}_{channel}"
-        )
-        if entity_id is not None:
-            registry.async_update_entity(entity_id, name=None)
 
 
 def _dedupe(subentries: list[ConfigSubentryData]) -> list[ConfigSubentryData]:
