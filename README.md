@@ -64,7 +64,7 @@ The receivers cannot be identified over the air (only the channel is known), so 
 are no devices of their own. Each entity has its own name and can have its own area.
 Home Assistant shows every entity name after its device name, so the device name is
 kept short: the first transmitter is called *Elero* (e.g. *Elero Kitchen*), any
-further one *Elero <serial number>*. Rename the device to change that.
+further one `Elero <serial number>`. Rename the device to change that.
 
 *Change* and *Remove* entries for groups appear in the *Configure* menu once at least
 one group exists; groups need at least two covers.
