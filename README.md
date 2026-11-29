@@ -24,7 +24,7 @@ To use the receiver control of the Home Assistant, at least one receiver must be
 
 1. According to the [documentation of the Elero USB Transmitter](https://www.elero.com/en/downloads-service/downloads/?tx_avelero_downloads%5Baction%5D=search&tx_avelero_downloads%5Blanguage%5D=0&tx_avelero_downloads%5Bquery%5D=stick&tx_avelero_downloads%5Barchive%5D=&cHash=dd3c489f199ddf8e24e38a1d897d2812), more Elero devices could be controlled at the same time with one command. However, It does not work. This causes many timing and control problems. I tried to contact with Elero via mail however the company has so far given no answer to my question about this error.
 
-   Since 4.0.0 the integration sends such group commands (*Elero groups*). Tested with my stick: the covers of all addressed channels move, but the stick sends no answer for a telegram to several channels. Waiting for that answer (and repeating the command) caused the timing problems; group commands are therefore not confirmed.
+   Since 4.0.0 the integration can send such group commands (*Elero groups*, experimental). Tested directly on the serial port with my stick (29.11.2026): an Easy Send to channels 1 and 2 (`aa054c000320e2`) moved only channel 2, also with four seconds of silence afterwards, and the stick sent no answer. A single-channel command is confirmed within 0.2 s. The radio protocol itself supports group telegrams, so the limit is the stick's firmware. Group commands are sent once without waiting for an answer.
 
 
 # Elero features
@@ -57,11 +57,9 @@ Since version 4.0.0 the integration is set up in the Home Assistant UI:
    covers of the same transmitter. A group sends **one** radio telegram to all its
    channels (the protocol addresses channels with a bit mask), so the covers move
    at the same time instead of one after another. The group's state is derived from
-   its members. The stick does not confirm a telegram for several channels, so a
-   group command is sent once without waiting for an answer; the members' states
-   follow with the next poll. Some receivers might not react reliably to group
-   commands, see *Limitations* — a Home Assistant `cover` group of the single covers
-   still works as before.
+   its members. **Tested with my stick, only the highest channel of the
+   group moves**, see *Limitations*. Use a Home Assistant `cover` group of the single
+   covers instead unless your stick behaves differently.
 
 Every transmitter is one device; its covers and groups are entities of that device.
 The receivers cannot be identified over the air (only the channel is known), so they
@@ -437,7 +435,7 @@ uv pip install pytest-homeassistant-custom-component pyserial ruff
 ---
 
 # Version
-* 4.0.0 - Configuration via the UI (config flow with USB discovery), covers and experimental Elero groups (one unconfirmed telegram per group command) managed in the options of the transmitter, one device per transmitter, automatic import of the YAML configuration, tests
+* 4.0.0 - Configuration via the UI (config flow with USB discovery), covers and experimental Elero groups (one unconfirmed telegram per group command; the tested stick moves only the highest channel) managed in the options of the transmitter, one device per transmitter, automatic import of the YAML configuration, tests
 * 3.3.1 - March 11, 2023 [Fix Deprecated Constant Usage](https://github.com/W00D00/home-assistant-elero/pull/45)
 * 3.3 - May 12, 2023 [Using remote transmitter with ser2net](https://github.com/W00D00/home-assistant-elero/pull/40) & [Fix execution on HA2023.5.](https://github.com/W00D00/home-assistant-elero/pull/43)
 * 3.2.2 - November 17, 2022 [Introduce the unique ID](https://github.com/W00D00/home-assistant-elero/pull/38)
