@@ -59,67 +59,85 @@
       "reconfigure_successful": "The connection was changed."
     }
   },
-  "config_subentries": {
-    "cover": {
-      "initiate_flow": {
-        "user": "Add cover"
-      },
-      "entry_type": "Cover",
-      "step": {
-        "user": {
-          "title": "Add cover",
-          "data": {
-            "name": "Name",
-            "channel": "Channel",
-            "device_class": "Type",
-            "supported_features": "Supported functions"
-          }
-        },
-        "reconfigure": {
-          "title": "Change cover (channel {channel})",
-          "data": {
-            "name": "Name",
-            "device_class": "Type",
-            "supported_features": "Supported functions"
-          }
+  "options": {
+    "step": {
+      "init": {
+        "title": "Covers and groups",
+        "description": "All covers and Elero groups are entities of the transmitter device.",
+        "menu_options": {
+          "add_cover": "Add cover",
+          "edit_cover": "Change cover",
+          "remove_covers": "Remove covers",
+          "add_group": "Add Elero group",
+          "edit_group": "Change Elero group",
+          "remove_groups": "Remove Elero groups"
         }
       },
-      "abort": {
-        "no_free_channels": "All channels of this transmitter are already in use.",
-        "reconfigure_successful": "The cover was changed."
+      "add_cover": {
+        "title": "Add cover",
+        "data": {
+          "name": "Name",
+          "channel": "Channel",
+          "device_class": "Type",
+          "supported_features": "Supported functions"
+        }
+      },
+      "edit_cover": {
+        "title": "Change cover",
+        "data": {
+          "channel": "Cover"
+        }
+      },
+      "cover_details": {
+        "title": "Change cover (channel {channel})",
+        "data": {
+          "name": "Name",
+          "device_class": "Type",
+          "supported_features": "Supported functions"
+        }
+      },
+      "remove_covers": {
+        "title": "Remove covers",
+        "description": "The entities of the selected covers are removed. Groups keep their other covers.",
+        "data": {
+          "channels": "Covers"
+        }
+      },
+      "add_group": {
+        "title": "Add Elero group",
+        "description": "An Elero group sends one radio command to all selected channels, so the covers move at the same time. Experimental: some receivers may not react reliably to group commands.",
+        "data": {
+          "name": "Name",
+          "channels": "Covers",
+          "supported_features": "Supported functions"
+        }
+      },
+      "edit_group": {
+        "title": "Change Elero group",
+        "data": {
+          "id": "Group"
+        }
+      },
+      "group_details": {
+        "title": "Change Elero group",
+        "data": {
+          "name": "Name",
+          "channels": "Covers",
+          "supported_features": "Supported functions"
+        }
+      },
+      "remove_groups": {
+        "title": "Remove Elero groups",
+        "data": {
+          "groups": "Groups"
+        }
       }
     },
-    "group": {
-      "initiate_flow": {
-        "user": "Add Elero group"
-      },
-      "entry_type": "Elero group",
-      "step": {
-        "user": {
-          "title": "Add Elero group",
-          "description": "An Elero group sends one radio command to all selected channels, so the covers move at the same time. Experimental: some receivers may not react reliably to group commands.",
-          "data": {
-            "name": "Name",
-            "channels": "Covers",
-            "supported_features": "Supported functions"
-          }
-        },
-        "reconfigure": {
-          "title": "Change Elero group",
-          "data": {
-            "name": "Name",
-            "channels": "Covers",
-            "supported_features": "Supported functions"
-          }
-        }
-      },
-      "error": {
-        "select_two_channels": "Select at least two covers."
-      },
-      "abort": {
-        "not_enough_covers": "Add at least two covers before creating a group.",
-        "reconfigure_successful": "The group was changed."
-      }
+    "error": {
+      "select_two_channels": "Select at least two covers."
+    },
+    "abort": {
+      "no_free_channels": "All channels of this transmitter are already in use."
     }
   },
   "selector": {

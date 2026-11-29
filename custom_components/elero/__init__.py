@@ -10,12 +10,13 @@ import voluptuous as vol
 
 from homeassistant.config import config_per_platform
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.const import CONF_NAME, Platform
+from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
+    entity_registry as er,
     issue_registry as ir,
 )
 from homeassistant.helpers.typing import ConfigType
@@ -24,9 +25,12 @@ from .const import (
     CONF_BAUDRATE,
     CONF_BYTESIZE,
     CONF_CHANNEL,
+    CONF_CHANNELS,
     CONF_CONNECTION,
     CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_GROUP_ID,
+    CONF_GROUPS,
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
@@ -38,6 +42,7 @@ from .const import (
     CONNECTION_SERIAL,
     DEFAULT_BAUDRATE,
     DEFAULT_BYTESIZE,
+    DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_PARITY,
     DEFAULT_STOPBITS,
     DOMAIN,
@@ -101,8 +106,6 @@ class EleroRuntimeData:
     """Runtime data of an Elero config entry."""
 
     transmitter: EleroTransmitter
-    # Device registry ID of the transmitter (hub) device.
-    hub_device_id: str
     # Cover entities by channel, used by group entities.
     covers: dict[int, Any] = field(default_factory=dict)
 
@@ -308,6 +311,101 @@ async def _async_collect_yaml_imports(
     return imports, problems
 
 
+def _async_get_or_create_hub(
+    hass: HomeAssistant, entry: EleroConfigEntry
+) -> dr.DeviceEntry:
+    """Return the transmitter device all covers and groups belong to."""
+    return dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.data[CONF_TRANSMITTER_SERIAL_NUMBER])},
+        manufacturer=MANUFACTURER,
+        model=TRANSMITTER_MODEL,
+        name=entry.title,
+        serial_number=entry.data[CONF_TRANSMITTER_SERIAL_NUMBER],
+    )
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> bool:
+    """Migrate an entry from cover and group subentries to the options.
+
+    Version 1 stored every cover and group as a subentry with a device of its
+    own. A device belongs to a single subentry, so the covers could not share
+    the transmitter device. Version 2 stores them in the entry options and all
+    entities belong to the transmitter device.
+    """
+    if entry.version > 2:
+        return False
+    if entry.version == 2:
+        return True
+
+    # Deferred import: the config flow imports this package.
+    from .config_flow import cover_option, entry_options, group_option  # noqa: PLC0415
+
+    serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
+    covers = list(entry.options.get(CONF_COVERS, []))
+    groups = list(entry.options.get(CONF_GROUPS, []))
+    configured = {cover[CONF_CHANNEL] for cover in covers}
+    unique_ids: dict[str, str] = {}
+    for sub in entry.subentries.values():
+        if sub.subentry_type == SUBENTRY_COVER:
+            channel = sub.data[CONF_CHANNEL]
+            unique_ids[sub.subentry_id] = f"{serial_number}_{channel}"
+            if channel not in configured:
+                configured.add(channel)
+                covers.append(
+                    cover_option(
+                        sub.title,
+                        channel,
+                        sub.data.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS),
+                        sub.data[CONF_SUPPORTED_FEATURES],
+                    )
+                )
+        elif sub.subentry_type == SUBENTRY_GROUP:
+            # The subentry ID is part of the unique ID, so it stays the group ID.
+            unique_ids[sub.subentry_id] = f"{serial_number}_group_{sub.subentry_id}"
+            groups.append(
+                group_option(
+                    sub.title,
+                    sub.data[CONF_CHANNELS],
+                    sub.data[CONF_SUPPORTED_FEATURES],
+                    group_id=sub.subentry_id,
+                )
+            )
+
+    hub = _async_get_or_create_hub(hass, entry)
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
+        if entity.config_subentry_id is None:
+            continue
+        # The name and area of the cover's own device move to the entity.
+        changes: dict[str, Any] = {"config_subentry_id": None, "device_id": hub.id}
+        device = (
+            device_registry.async_get(entity.device_id) if entity.device_id else None
+        )
+        if device is not None and device.id != hub.id:
+            if entity.name is None and device.name_by_user:
+                changes["name"] = device.name_by_user
+            if entity.area_id is None and device.area_id:
+                changes["area_id"] = device.area_id
+        entity_registry.async_update_entity(entity.entity_id, **changes)
+
+    hass.config_entries.async_update_entry(
+        entry, options=entry_options(covers, groups), version=2
+    )
+    # Removing the subentries removes their devices. Their entities were
+    # moved to the transmitter first, so they are kept.
+    for subentry_id in list(entry.subentries):
+        hass.config_entries.async_remove_subentry(entry, subentry_id)
+    _LOGGER.info(
+        "Migrated Elero transmitter %s: %d covers and %d groups moved to the options",
+        serial_number,
+        len(covers),
+        len(groups),
+    )
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> bool:
     """Set up an Elero transmitter from a config entry."""
     try:
@@ -315,16 +413,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
     except EleroError as err:
         raise ConfigEntryNotReady(str(err)) from err
 
-    device_registry = dr.async_get(hass)
-    hub = device_registry.async_get_or_create(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, transmitter.serial_number)},
-        manufacturer=MANUFACTURER,
-        model=TRANSMITTER_MODEL,
-        name=entry.title,
-        serial_number=transmitter.serial_number,
-    )
-    entry.runtime_data = EleroRuntimeData(transmitter=transmitter, hub_device_id=hub.id)
+    _async_get_or_create_hub(hass, entry)
+    _async_remove_stale_entities(hass, entry)
+    entry.runtime_data = EleroRuntimeData(transmitter=transmitter)
 
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -335,8 +426,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
     return True
 
 
+def _async_remove_stale_entities(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
+    """Remove the entities of covers and groups no longer in the options."""
+    serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
+    configured = {
+        f"{serial_number}_{cover[CONF_CHANNEL]}"
+        for cover in entry.options.get(CONF_COVERS, [])
+    } | {
+        f"{serial_number}_group_{group[CONF_GROUP_ID]}"
+        for group in entry.options.get(CONF_GROUPS, [])
+    }
+    entity_registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
+        if entity.unique_id not in configured:
+            _LOGGER.debug("Removing stale Elero entity %s", entity.entity_id)
+            entity_registry.async_remove(entity.entity_id)
+
+
 async def _async_update_listener(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
-    """Reload the entry when subentries or options change."""
+    """Reload the entry when the options change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -351,11 +459,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> bo
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: EleroConfigEntry, device_entry: dr.DeviceEntry
 ) -> bool:
-    """Allow removing orphaned cover and group devices from the UI."""
-    configured = {(DOMAIN, entry.unique_id)}
-    for sub in entry.subentries.values():
-        if sub.subentry_type == SUBENTRY_COVER:
-            configured.add((DOMAIN, f"{entry.unique_id}_{sub.data[CONF_CHANNEL]}"))
-        elif sub.subentry_type == SUBENTRY_GROUP:
-            configured.add((DOMAIN, f"{entry.unique_id}_group_{sub.subentry_id}"))
-    return not device_entry.identifiers & configured
+    """Allow removing any device but the transmitter from the UI."""
+    return (DOMAIN, entry.unique_id) not in device_entry.identifiers

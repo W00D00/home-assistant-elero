@@ -48,10 +48,10 @@ Since version 4.0.0 the integration is set up in the Home Assistant UI:
      discovered automatically and offered on the integrations page.
    - Network: enter `host:port` of the ser2net server and the serial number of the stick.
    - Optionally a cover is created for every channel that is taught to the stick.
-2. **Covers:** on the transmitter entry, use *Add cover* to add a cover. Pick a
+2. **Covers:** open *Configure* on the transmitter entry and choose *Add cover*. Pick a
    channel (only taught, unused channels are offered), the type and the supported
-   functions. Name, type and functions can be changed later via *Reconfigure*.
-3. **Elero groups (experimental):** use *Add Elero group* to combine two or more
+   functions. *Change cover* and *Remove covers* are in the same menu.
+3. **Elero groups (experimental):** in the same menu, use *Add Elero group* to combine two or more
    covers of the same transmitter. A group sends **one** radio telegram to all its
    channels (the protocol addresses channels with a bit mask), so the covers move
    at the same time instead of one after another. The group's state is derived from
@@ -59,9 +59,13 @@ Since version 4.0.0 the integration is set up in the Home Assistant UI:
    *Limitations* — a Home Assistant `cover` group of the single covers still works
    as before.
 
-Every transmitter is a device; every cover and group is its own device linked to the
-transmitter. Unique IDs are `<serial number>_<channel>` for covers (same as in
-version 3.x) and `<serial number>_group_<subentry id>` for groups.
+Every transmitter is one device; its covers and groups are entities of that device.
+The receivers cannot be identified over the air (only the channel is known), so they
+are no devices of their own. Each entity has its own name and can have its own area.
+Home Assistant shows the entity name after the device name (e.g. *Elero Transmitter
+A1B2C3D4 Kitchen*); rename the device (e.g. to *Elero*) or the entity to change that.
+Unique IDs are `<serial number>_<channel>` for covers (same as in version 3.x) and
+`<serial number>_group_<group id>` for groups.
 
 The connection of a transmitter (serial port or ser2net address) can be changed with
 *Reconfigure* on the transmitter entry. If a local stick moves to another port, the
@@ -75,14 +79,17 @@ is imported automatically on the first start of version 4.0.0:
 - one config entry per transmitter, local sticks are matched by serial number,
 - one cover per configured channel with its name, type and supported functions,
 - existing entities are taken over: as the unique IDs stay the same, entity IDs,
-  areas and the history are kept. A custom name given to an entity in the UI becomes
-  the name of the cover device (the entity uses the device name), so the displayed
-  name stays the same.
+  custom names, areas and the history are kept.
 
 The YAML is imported once per transmitter. If a transmitter has already been set up in
 the UI, only channels that are not configured yet are added, so changes made in the UI
 are not overwritten. Afterwards, the YAML is ignored: covers you delete in the UI do not
 come back, and changes to the YAML have no effect.
+
+Pre-release builds of 4.0.0 stored covers and groups as config subentries with a
+device per cover. They are migrated automatically: covers and groups move to the
+options, all entities move to the transmitter device and the name and area given to
+a cover device move to its entity.
 
 A repair issue reminds you to remove the YAML afterwards. If parts of the YAML could not
 be imported (for example because the stick was not plugged in or a cover references an
@@ -422,7 +429,7 @@ uv pip install pytest-homeassistant-custom-component pyserial ruff
 ---
 
 # Version
-* 4.0.0 - Configuration via the UI (config flow with USB discovery), covers and experimental Elero groups as config subentries, devices for transmitters and covers, automatic import of the YAML configuration, tests
+* 4.0.0 - Configuration via the UI (config flow with USB discovery), covers and experimental Elero groups managed in the options of the transmitter, one device per transmitter, automatic import of the YAML configuration, tests
 * 3.3.1 - March 11, 2023 [Fix Deprecated Constant Usage](https://github.com/W00D00/home-assistant-elero/pull/45)
 * 3.3 - May 12, 2023 [Using remote transmitter with ser2net](https://github.com/W00D00/home-assistant-elero/pull/40) & [Fix execution on HA2023.5.](https://github.com/W00D00/home-assistant-elero/pull/43)
 * 3.2.2 - November 17, 2022 [Introduce the unique ID](https://github.com/W00D00/home-assistant-elero/pull/38)

@@ -10,6 +10,7 @@ import voluptuous as vol
 from homeassistant.components.cover import (
     ATTR_POSITION,
     ATTR_TILT_POSITION,
+    DOMAIN as COVER_DOMAIN,
     PLATFORM_SCHEMA as COVER_PLATFORM_SCHEMA,
     CoverEntity,
     CoverEntityFeature,
@@ -19,34 +20,28 @@ from homeassistant.const import (
     CONF_DEVICE_CLASS,
     CONF_NAME,
     EVENT_STATE_CHANGED,
-    MAJOR_VERSION,
-    MINOR_VERSION,
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import (
-    config_validation as cv,
-    device_registry as dr,
-    entity_registry as er,
-)
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import slugify
 
 from .const import (
     ATTR_CHANNELS,
     ATTR_ELERO_STATE,
     CONF_CHANNEL,
     CONF_CHANNELS,
+    CONF_GROUP_ID,
+    CONF_GROUPS,
     CONF_SUPPORTED_FEATURES,
     CONF_TRANSMITTER_SERIAL_NUMBER,
     DEFAULT_ELERO_DEVICE_CLASS,
     DOMAIN,
     ELERO_COVER_DEVICE_CLASSES,
-    MANUFACTURER,
     MAX_CHANNEL,
     MIN_CHANNEL,
-    SUBENTRY_COVER,
-    SUBENTRY_GROUP,
     SUPPORTED_FEATURES,
 )
 from .transmitter import (
@@ -194,17 +189,6 @@ PLATFORM_SCHEMA = COVER_PLATFORM_SCHEMA.extend(
 )
 
 
-def via_device(hub_device_id: str, serial_number: str) -> dict[str, Any]:
-    """Return the DeviceInfo keys linking a device to the transmitter.
-
-    Home Assistant 2026.8 replaced `via_device` (identifier tuple) with
-    `via_device_id` (device registry ID).
-    """
-    if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 8):
-        return {"via_device_id": hub_device_id}
-    return {"via_device": (DOMAIN, serial_number)}
-
-
 def features_from_names(names: list[str]) -> CoverEntityFeature:
     """Return the HA feature flags for a list of Elero feature names."""
     features = CoverEntityFeature(0)
@@ -260,59 +244,72 @@ async def async_setup_entry(
     runtime = entry.runtime_data
     transmitter = runtime.transmitter
 
-    for subentry in entry.subentries.values():
-        if subentry.subentry_type != SUBENTRY_COVER:
-            continue
+    covers: list[CoverEntity] = []
+    for options in entry.options.get(CONF_COVERS, []):
         cover = EleroCover(
             transmitter,
-            runtime.hub_device_id,
-            name=subentry.title,
-            channel=subentry.data[CONF_CHANNEL],
-            elero_device_class=subentry.data.get(
+            name=options[CONF_NAME],
+            channel=options[CONF_CHANNEL],
+            elero_device_class=options.get(
                 CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS
             ),
-            supported_features=subentry.data[CONF_SUPPORTED_FEATURES],
+            supported_features=options[CONF_SUPPORTED_FEATURES],
         )
         runtime.covers[cover.channel] = cover
-        async_add_entities([cover], config_subentry_id=subentry.subentry_id)
+        covers.append(cover)
 
-    for subentry in entry.subentries.values():
-        if subentry.subentry_type != SUBENTRY_GROUP:
-            continue
+    for options in entry.options.get(CONF_GROUPS, []):
         members = [
             runtime.covers[channel]
-            for channel in subentry.data[CONF_CHANNELS]
+            for channel in options[CONF_CHANNELS]
             if channel in runtime.covers
         ]
         if not members:
-            _LOGGER.warning("Elero group '%s' has no configured covers", subentry.title)
+            _LOGGER.warning(
+                "Elero group '%s' has no configured covers", options[CONF_NAME]
+            )
             continue
-        async_add_entities(
-            [
-                EleroGroupCover(
-                    transmitter,
-                    runtime.hub_device_id,
-                    name=subentry.title,
-                    group_id=subentry.subentry_id,
-                    members=members,
-                    supported_features=subentry.data[CONF_SUPPORTED_FEATURES],
-                )
-            ],
-            config_subentry_id=subentry.subentry_id,
+        covers.append(
+            EleroGroupCover(
+                transmitter,
+                name=options[CONF_NAME],
+                group_id=options[CONF_GROUP_ID],
+                members=members,
+                supported_features=options[CONF_SUPPORTED_FEATURES],
+            )
         )
+    async_add_entities(covers)
+
+
+def entity_id_for(name: str) -> str:
+    """Return the entity ID suggested for a new cover.
+
+    Without it, Home Assistant prefixes new entity IDs with the transmitter
+    name. Existing entities keep their entity ID.
+    """
+    return f"{COVER_DOMAIN}.{slugify(name)}"
+
+
+def transmitter_device_info(transmitter: EleroTransmitter) -> DeviceInfo:
+    """Return the device info of the transmitter all entities belong to.
+
+    The receivers cannot be identified over the air, only the transmitter
+    channel is known. So the transmitter is the one device and every cover or
+    group is an entity of it, with its own name and area. Home Assistant shows
+    the entity name after the device name, unless the user renamed the entity.
+    """
+    return DeviceInfo(identifiers={(DOMAIN, transmitter.serial_number)})
 
 
 class EleroCover(CoverEntity):
     """Representation of an Elero cover on one transmitter channel."""
 
     _attr_has_entity_name = True
-    _attr_name = None
     _attr_should_poll = True
 
     def __init__(
         self,
         transmitter: EleroTransmitter,
-        hub_device_id: str,
         name: str,
         channel: int,
         elero_device_class: str,
@@ -324,15 +321,11 @@ class EleroCover(CoverEntity):
         serial_number = transmitter.serial_number
         # Keep the legacy unique ID so existing entities are taken over.
         self._attr_unique_id = f"{serial_number}_{channel}"
+        self._attr_name = name
+        self.entity_id = entity_id_for(name)
         self._attr_device_class = ELERO_COVER_DEVICE_CLASSES[elero_device_class]
         self._attr_supported_features = features_from_names(supported_features)
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._attr_unique_id)},
-            name=name,
-            manufacturer=MANUFACTURER,
-            model=elero_device_class.capitalize(),
-            **via_device(hub_device_id, serial_number),
-        )
+        self._attr_device_info = transmitter_device_info(transmitter)
         transmitter.register_channel(channel, self.response_handler)
         self._reachable = True
         self._attr_extra_state_attributes = {ATTR_CHANNELS: [channel]}
@@ -347,31 +340,7 @@ class EleroCover(CoverEntity):
         Not done with update_before_add, as polling all channels of a slow
         stick would delay the platform setup.
         """
-        self._async_drop_duplicate_name()
         self.async_schedule_update_ha_state(force_refresh=True)
-
-    @callback
-    def _async_drop_duplicate_name(self) -> None:
-        """Drop an entity name that repeats the device name.
-
-        The YAML import uses the custom name of a legacy entity as device name.
-        The entity name would be appended to it ("<name> <name>"). An entity
-        without a name of its own cannot have an area of its own either, so
-        the area moves to the device.
-        """
-        entry = self.registry_entry
-        device = self.device_entry
-        if entry is None or device is None or not entry.name:
-            return
-        if entry.name != (device.name_by_user or device.name):
-            return
-        if entry.area_id and not device.area_id:
-            dr.async_get(self.hass).async_update_device(
-                device.id, area_id=entry.area_id
-            )
-        er.async_get(self.hass).async_update_entity(
-            entry.entity_id, name=None, area_id=None
-        )
 
     async def async_will_remove_from_hass(self) -> None:
         """Unregister the channel callback."""
@@ -512,13 +481,11 @@ class EleroGroupCover(CoverEntity):
     """
 
     _attr_has_entity_name = True
-    _attr_name = None
     _attr_should_poll = False
 
     def __init__(
         self,
         transmitter: EleroTransmitter,
-        hub_device_id: str,
         name: str,
         group_id: str,
         members: list[EleroCover],
@@ -535,13 +502,9 @@ class EleroGroupCover(CoverEntity):
         self._attr_device_class = (
             device_classes.pop() if len(device_classes) == 1 else None
         )
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._attr_unique_id)},
-            name=name,
-            manufacturer=MANUFACTURER,
-            model="Group",
-            **via_device(hub_device_id, serial_number),
-        )
+        self._attr_name = name
+        self.entity_id = entity_id_for(name)
+        self._attr_device_info = transmitter_device_info(transmitter)
         self._attr_extra_state_attributes = {ATTR_CHANNELS: self.channels}
         self._attr_is_closed = None
         self._attr_is_opening = False

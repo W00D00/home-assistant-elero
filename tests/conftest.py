@@ -12,14 +12,18 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 import serial
 
 from homeassistant.config_entries import ConfigSubentryData
-from homeassistant.const import CONF_DEVICE_CLASS
+from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
 
 from custom_components.elero.const import (
     CONF_BAUDRATE,
     CONF_BYTESIZE,
     CONF_CHANNEL,
+    CONF_CHANNELS,
     CONF_CONNECTION,
+    CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_GROUP_ID,
+    CONF_GROUPS,
     CONF_PARITY,
     CONF_STOPBITS,
     CONF_SUPPORTED_FEATURES,
@@ -223,19 +227,28 @@ def serial_entry_data() -> dict[str, Any]:
     }
 
 
+DEFAULT_TEST_FEATURES = [
+    "up",
+    "down",
+    "stop",
+    "set_position",
+    "open_tilt",
+    "close_tilt",
+]
+
+
 def cover_subentry_data(
     channel: int,
     title: str | None = None,
     device_class: str = "venetian blind",
     features: list[str] | None = None,
 ) -> ConfigSubentryData:
-    """Return subentry data of a cover."""
+    """Return the subentry data of a cover (config entry version 1)."""
     return ConfigSubentryData(
         data={
             CONF_CHANNEL: channel,
             CONF_DEVICE_CLASS: device_class,
-            CONF_SUPPORTED_FEATURES: features
-            or ["up", "down", "stop", "set_position", "open_tilt", "close_tilt"],
+            CONF_SUPPORTED_FEATURES: features or DEFAULT_TEST_FEATURES,
         },
         subentry_type=SUBENTRY_COVER,
         title=title or f"Cover {channel}",
@@ -243,16 +256,48 @@ def cover_subentry_data(
     )
 
 
-@pytest.fixture
-def config_entry() -> MockConfigEntry:
-    """Return a config entry with two covers."""
+def cover_options(
+    channel: int,
+    name: str | None = None,
+    device_class: str = "venetian blind",
+    features: list[str] | None = None,
+) -> dict[str, Any]:
+    """Return the stored options of a cover."""
+    return {
+        CONF_CHANNEL: channel,
+        CONF_NAME: name or f"Cover {channel}",
+        CONF_DEVICE_CLASS: device_class,
+        CONF_SUPPORTED_FEATURES: features or DEFAULT_TEST_FEATURES,
+    }
+
+
+def group_options(
+    group_id: str, name: str, channels: list[int], features: list[str]
+) -> dict[str, Any]:
+    """Return the stored options of an Elero group."""
+    return {
+        CONF_GROUP_ID: group_id,
+        CONF_NAME: name,
+        CONF_CHANNELS: channels,
+        CONF_SUPPORTED_FEATURES: features,
+    }
+
+
+def elero_entry(
+    covers: list[dict[str, Any]], groups: list[dict[str, Any]] | None = None
+) -> MockConfigEntry:
+    """Return a config entry of the local stick with covers and groups."""
     return MockConfigEntry(
         domain=DOMAIN,
         title=f"Elero Transmitter {SERIAL_NUMBER}",
         unique_id=SERIAL_NUMBER,
+        version=2,
         data=serial_entry_data(),
-        subentries_data=[
-            cover_subentry_data(1, "Living room"),
-            cover_subentry_data(2, "Kitchen"),
-        ],
+        options={CONF_COVERS: covers, CONF_GROUPS: groups or []},
     )
+
+
+@pytest.fixture
+def config_entry() -> MockConfigEntry:
+    """Return a config entry with two covers."""
+    return elero_entry([cover_options(1, "Living room"), cover_options(2, "Kitchen")])

@@ -6,8 +6,8 @@ from typing import Any
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_DEVICE_CLASS
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     area_registry as ar,
@@ -19,16 +19,28 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.elero.const import (
     CONF_CHANNEL,
+    CONF_CHANNELS,
     CONF_CONNECTION,
+    CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_GROUP_ID,
+    CONF_GROUPS,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_SUPPORTED_FEATURES,
     CONF_YAML_IMPORTED,
     CONNECTION_REMOTE,
     DOMAIN,
+    SUBENTRY_GROUP,
 )
 
-from .conftest import DEVICE_PATH, SERIAL_NUMBER, FakePort, FakeStick
+from .conftest import (
+    DEVICE_PATH,
+    SERIAL_NUMBER,
+    FakePort,
+    FakeStick,
+    cover_subentry_data,
+    serial_entry_data,
+)
 
 YAML_CONFIG: dict[str, Any] = {
     DOMAIN: {
@@ -90,12 +102,13 @@ async def test_setup_entry(
     assert hub is not None
     assert hub.serial_number == SERIAL_NUMBER
 
-    cover = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{SERIAL_NUMBER}_1"), config_entry.entry_id
+    # The covers are entities of the transmitter, not devices of their own.
+    assert (
+        device_registry.async_get_device_by_identifier(
+            (DOMAIN, f"{SERIAL_NUMBER}_1"), config_entry.entry_id
+        )
+        is None
     )
-    assert cover is not None
-    assert cover.name == "Living room"
-    assert cover.via_device_id == hub.id
 
     entity_id = entity_registry.async_get_entity_id(
         "cover", DOMAIN, f"{SERIAL_NUMBER}_1"
@@ -103,8 +116,8 @@ async def test_setup_entry(
     assert entity_id == "cover.living_room"
     entity = entity_registry.async_get(entity_id)
     assert entity.config_entry_id == config_entry.entry_id
-    assert entity.config_subentry_id in config_entry.subentries
-    assert entity.device_id == cover.id
+    assert entity.config_subentry_id is None
+    assert entity.device_id == hub.id
 
 
 async def test_setup_entry_not_ready(
@@ -182,13 +195,13 @@ async def test_yaml_import_takes_over_existing_entities(
     assert entry.data[CONF_DEVICE_PATH] == DEVICE_PATH
     assert entry.state is ConfigEntryState.LOADED
 
-    covers = {sub.data[CONF_CHANNEL]: sub for sub in entry.subentries.values()}
+    covers = {cover[CONF_CHANNEL]: cover for cover in entry.options[CONF_COVERS]}
     assert set(covers) == {1, 2}
-    # The custom entity name becomes the device name.
-    assert covers[1].title == "Wohnzimmer Tür"
-    assert covers[2].title == "livingroom_window"
-    assert covers[1].data[CONF_DEVICE_CLASS] == "rolling door"
-    assert covers[2].data[CONF_SUPPORTED_FEATURES] == [
+    # The custom entity name is shown in the options.
+    assert covers[1][CONF_NAME] == "Wohnzimmer Tür"
+    assert covers[2][CONF_NAME] == "livingroom_window"
+    assert covers[1][CONF_DEVICE_CLASS] == "rolling door"
+    assert covers[2][CONF_SUPPORTED_FEATURES] == [
         "up",
         "down",
         "stop",
@@ -197,12 +210,11 @@ async def test_yaml_import_takes_over_existing_entities(
 
     taken_over = entity_registry.async_get(legacy.entity_id)
     assert taken_over.entity_id == "cover.livingroom_door"
-    assert taken_over.name is None
-    # The area moved to the device, the entity follows it.
-    assert taken_over.area_id is None
+    # Name and area of the entity are kept.
+    assert taken_over.name == "Wohnzimmer Tür"
+    assert taken_over.area_id == area.id
     device = dr.async_get(hass).async_get(taken_over.device_id)
-    assert device.area_id == area.id
-    assert device.name == "Wohnzimmer Tür"
+    assert device.identifiers == {(DOMAIN, SERIAL_NUMBER)}
     assert taken_over.config_entry_id == entry.entry_id
     assert taken_over.device_id is not None
     state = hass.states.get("cover.livingroom_door")
@@ -226,7 +238,8 @@ async def test_yaml_import_keeps_ui_changes(
     await hass.async_block_till_done()
 
     titles = {
-        sub.data[CONF_CHANNEL]: sub.title for sub in config_entry.subentries.values()
+        cover[CONF_CHANNEL]: cover[CONF_NAME]
+        for cover in config_entry.options[CONF_COVERS]
     }
     # Channel 1 and 2 already existed with names from the UI.
     assert titles == {1: "Living room", 2: "Kitchen"}
@@ -239,8 +252,8 @@ async def test_yaml_import_adds_missing_channels(
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=SERIAL_NUMBER,
+        version=2,
         data={CONF_CONNECTION: "serial", CONF_DEVICE_PATH: DEVICE_PATH},
-        subentries_data=[],
     )
     entry.add_to_hass(hass)
     entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
@@ -272,7 +285,7 @@ async def test_yaml_import_adds_missing_channels(
         }
     )
     assert result["reason"] == "already_configured"
-    assert [sub.title for sub in entry.subentries.values()] == ["A"]
+    assert [cover[CONF_NAME] for cover in entry.options[CONF_COVERS]] == ["A"]
     assert entry.data[CONF_YAML_IMPORTED]
 
     # The YAML is imported only once: covers removed in the UI or added to the
@@ -296,7 +309,7 @@ async def test_yaml_import_adds_missing_channels(
         }
     )
     assert result["reason"] == "already_configured"
-    assert [sub.title for sub in entry.subentries.values()] == ["A"]
+    assert [cover[CONF_NAME] for cover in entry.options[CONF_COVERS]] == ["A"]
 
 
 async def test_yaml_import_does_not_resurrect_deleted_covers(
@@ -307,9 +320,11 @@ async def test_yaml_import_does_not_resurrect_deleted_covers(
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert entry.data[CONF_YAML_IMPORTED]
-    assert len(entry.subentries) == 2
-    deleted = next(iter(entry.subentries))
-    hass.config_entries.async_remove_subentry(entry, deleted)
+    assert len(entry.options[CONF_COVERS]) == 2
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, CONF_COVERS: entry.options[CONF_COVERS][1:]},
+    )
     await hass.async_block_till_done()
 
     from custom_components.elero import _async_collect_yaml_imports
@@ -320,7 +335,7 @@ async def test_yaml_import_does_not_resurrect_deleted_covers(
             DOMAIN, context={"source": "import"}, data=data
         )
     await hass.async_block_till_done()
-    assert len(entry.subentries) == 1
+    assert len(entry.options[CONF_COVERS]) == 1
 
 
 async def test_yaml_autodiscovery_without_transmitters(
@@ -332,7 +347,7 @@ async def test_yaml_autodiscovery_without_transmitters(
     entries = hass.config_entries.async_entries(DOMAIN)
     assert len(entries) == 1
     assert entries[0].data[CONF_DEVICE_PATH] == DEVICE_PATH
-    assert entries[0].subentries == {}
+    assert entries[0].options[CONF_COVERS] == []
     assert issue_registry.async_get_issue(DOMAIN, "deprecated_yaml") is not None
     assert issue_registry.async_get_issue(DOMAIN, "yaml_import_incomplete") is None
 
@@ -382,13 +397,129 @@ async def test_remove_orphaned_device(
     hub = device_registry.async_get_device_by_identifier(
         (DOMAIN, SERIAL_NUMBER), config_entry.entry_id
     )
-    cover = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{SERIAL_NUMBER}_1"), config_entry.entry_id
-    )
     orphan = device_registry.async_get_or_create(
         config_entry_id=config_entry.entry_id,
         identifiers={(DOMAIN, f"{SERIAL_NUMBER}_9")},
     )
     assert not await async_remove_config_entry_device(hass, config_entry, hub)
-    assert not await async_remove_config_entry_device(hass, config_entry, cover)
     assert await async_remove_config_entry_device(hass, config_entry, orphan)
+
+
+async def test_migrate_subentries_to_options(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """Version 1 covers and groups move to the options and the transmitter."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=f"Elero Transmitter {SERIAL_NUMBER}",
+        unique_id=SERIAL_NUMBER,
+        version=1,
+        data=serial_entry_data(),
+        subentries_data=[
+            cover_subentry_data(1, "livingroom_door"),
+            cover_subentry_data(2, "Kitchen", device_class="roller shutter"),
+            ConfigSubentryData(
+                data={CONF_CHANNELS: [1, 2], CONF_SUPPORTED_FEATURES: ["up"]},
+                subentry_type=SUBENTRY_GROUP,
+                title="Ground floor",
+                unique_id=None,
+            ),
+        ],
+    )
+    entry.add_to_hass(hass)
+    area = ar.async_get(hass).async_create("Wohnzimmer")
+    subentries = {sub.title: sub.subentry_id for sub in entry.subentries.values()}
+    group_id = subentries["Ground floor"]
+
+    # The state of version 1: one device per cover and group.
+    old_devices = {}
+    for title, unique_id in (
+        ("livingroom_door", f"{SERIAL_NUMBER}_1"),
+        ("Kitchen", f"{SERIAL_NUMBER}_2"),
+        ("Ground floor", f"{SERIAL_NUMBER}_group_{group_id}"),
+    ):
+        device = device_registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            config_subentry_id=subentries[title],
+            identifiers={(DOMAIN, unique_id)},
+            name=title,
+        )
+        old_devices[title] = device.id
+        entity_registry.async_get_or_create(
+            "cover",
+            DOMAIN,
+            unique_id,
+            config_entry=entry,
+            config_subentry_id=subentries[title],
+            device_id=device.id,
+            suggested_object_id=title,
+        )
+    device_registry.async_update_device(
+        old_devices["livingroom_door"],
+        name_by_user="Wohnzimmer Tür",
+        area_id=area.id,
+    )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.version == 2
+    assert entry.subentries == {}
+    assert [
+        (cover[CONF_CHANNEL], cover[CONF_NAME], cover[CONF_DEVICE_CLASS])
+        for cover in entry.options[CONF_COVERS]
+    ] == [(1, "livingroom_door", "venetian blind"), (2, "Kitchen", "roller shutter")]
+    assert entry.options[CONF_GROUPS] == [
+        {
+            CONF_GROUP_ID: group_id,
+            CONF_NAME: "Ground floor",
+            CONF_CHANNELS: [1, 2],
+            CONF_SUPPORTED_FEATURES: ["up"],
+        }
+    ]
+
+    hub = device_registry.async_get_device_by_identifier(
+        (DOMAIN, SERIAL_NUMBER), entry.entry_id
+    )
+    devices = dr.async_entries_for_config_entry(device_registry, entry.entry_id)
+    assert [device.id for device in devices] == [hub.id]
+
+    # Entity IDs are kept, name and area of the old device moved to the entity.
+    door = entity_registry.async_get("cover.livingroom_door")
+    assert door.device_id == hub.id
+    assert door.config_subentry_id is None
+    assert door.name == "Wohnzimmer Tür"
+    assert door.area_id == area.id
+    assert hass.states.get("cover.livingroom_door").attributes["friendly_name"] == (
+        "Wohnzimmer Tür"
+    )
+    group = entity_registry.async_get("cover.ground_floor")
+    assert group.unique_id == f"{SERIAL_NUMBER}_group_{group_id}"
+    assert group.device_id == hub.id
+    assert hass.states.get("cover.ground_floor") is not None
+    assert hass.states.get("cover.kitchen") is not None
+
+
+async def test_removed_cover_entity_is_deleted(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert entity_registry.async_get("cover.kitchen") is not None
+
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **config_entry.options,
+            CONF_COVERS: config_entry.options[CONF_COVERS][:1],
+        },
+    )
+    await hass.async_block_till_done()
+    assert entity_registry.async_get("cover.kitchen") is None
+    assert hass.states.get("cover.kitchen") is None
+    assert entity_registry.async_get("cover.living_room") is not None

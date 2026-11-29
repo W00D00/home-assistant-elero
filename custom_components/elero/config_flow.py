@@ -12,10 +12,7 @@ from homeassistant.config_entries import (
     ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
-    ConfigSubentry,
-    ConfigSubentryData,
-    ConfigSubentryFlow,
-    SubentryFlowResult,
+    OptionsFlow,
 )
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
@@ -29,6 +26,7 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 from homeassistant.helpers.service_info.usb import UsbServiceInfo
+from homeassistant.util.ulid import ulid_now
 
 from .const import (
     CONF_BAUDRATE,
@@ -38,6 +36,8 @@ from .const import (
     CONF_CONNECTION,
     CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_GROUP_ID,
+    CONF_GROUPS,
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_STOPBITS,
@@ -56,8 +56,6 @@ from .const import (
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
     MIN_CHANNEL,
-    SUBENTRY_COVER,
-    SUBENTRY_GROUP,
     SUPPORTED_FEATURES,
 )
 from .transmitter import EleroError, list_serial_ports
@@ -72,30 +70,44 @@ def transmitter_title(serial_number: str) -> str:
     return f"Elero Transmitter {serial_number}"
 
 
-def cover_subentry(
+def cover_option(
     name: str,
     channel: int,
     device_class: str = DEFAULT_ELERO_DEVICE_CLASS,
     supported_features: list[str] | None = None,
-) -> ConfigSubentryData:
-    """Build the subentry data of a cover."""
-    return ConfigSubentryData(
-        data={
-            CONF_CHANNEL: channel,
-            CONF_DEVICE_CLASS: device_class,
-            CONF_SUPPORTED_FEATURES: list(
-                supported_features or DEFAULT_SUPPORTED_FEATURES
-            ),
-        },
-        subentry_type=SUBENTRY_COVER,
-        title=name,
-        unique_id=cover_unique_id(channel),
-    )
+) -> dict[str, Any]:
+    """Build the stored options of a cover."""
+    return {
+        CONF_CHANNEL: channel,
+        CONF_NAME: name,
+        CONF_DEVICE_CLASS: device_class,
+        CONF_SUPPORTED_FEATURES: list(supported_features or DEFAULT_SUPPORTED_FEATURES),
+    }
 
 
-def cover_unique_id(channel: int) -> str:
-    """Return the subentry unique ID of a cover channel."""
-    return f"channel_{channel}"
+def group_option(
+    name: str,
+    channels: list[int],
+    supported_features: list[str],
+    group_id: str | None = None,
+) -> dict[str, Any]:
+    """Build the stored options of an Elero group."""
+    return {
+        CONF_GROUP_ID: group_id or ulid_now(),
+        CONF_NAME: name,
+        CONF_CHANNELS: sorted(channels),
+        CONF_SUPPORTED_FEATURES: list(supported_features),
+    }
+
+
+def entry_options(
+    covers: list[dict[str, Any]], groups: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """Build the options of a config entry, covers sorted by channel."""
+    return {
+        CONF_COVERS: sorted(covers, key=lambda cover: cover[CONF_CHANNEL]),
+        CONF_GROUPS: list(groups or []),
+    }
 
 
 def _serial_defaults() -> dict[str, Any]:
@@ -152,19 +164,17 @@ def _option_to_device_class(option: str) -> str:
 class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for an Elero transmitter."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         """Initialize the flow."""
         self._discovered: dict[str, Any] = {}
 
-    @classmethod
+    @staticmethod
     @callback
-    def async_get_supported_subentry_types(
-        cls, config_entry: ConfigEntry
-    ) -> dict[str, type[ConfigSubentryFlow]]:
-        """Return the subentry types of this integration."""
-        return {SUBENTRY_COVER: CoverSubentryFlow, SUBENTRY_GROUP: GroupSubentryFlow}
+    def async_get_options_flow(config_entry: ConfigEntry) -> EleroOptionsFlow:
+        """Return the flow to manage covers and groups."""
+        return EleroOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -335,13 +345,15 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
                 },
             )
 
-        subentries = (
-            [cover_subentry(f"Channel {ch}", ch) for ch in sorted(channels)]
+        covers = (
+            [cover_option(f"Channel {ch}", ch) for ch in sorted(channels)]
             if add_channels
             else []
         )
         return self.async_create_entry(
-            title=transmitter_title(serial_number), data=data, subentries=subentries
+            title=transmitter_title(serial_number),
+            data=data,
+            options=entry_options(covers),
         )
 
     def _schema_for_retry(self, step_id: str) -> vol.Schema:
@@ -374,18 +386,20 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
         come back while the YAML is still present.
         """
         data = {**import_data, CONF_YAML_IMPORTED: True}
-        covers = data.pop(CONF_COVERS, [])
+        yaml_covers = data.pop(CONF_COVERS, [])
         serial_number = data[CONF_TRANSMITTER_SERIAL_NUMBER]
         custom_names = _legacy_custom_names(self.hass, serial_number)
-        subentries = [
-            cover_subentry(
-                custom_names.get(cover[CONF_CHANNEL], cover[CONF_NAME]),
-                cover[CONF_CHANNEL],
-                cover[CONF_DEVICE_CLASS],
-                cover[CONF_SUPPORTED_FEATURES],
-            )
-            for cover in covers
-        ]
+        covers = _dedupe(
+            [
+                cover_option(
+                    custom_names.get(cover[CONF_CHANNEL], cover[CONF_NAME]),
+                    cover[CONF_CHANNEL],
+                    cover[CONF_DEVICE_CLASS],
+                    cover[CONF_SUPPORTED_FEATURES],
+                )
+                for cover in yaml_covers
+            ]
+        )
 
         await self.async_set_unique_id(serial_number, raise_on_progress=False)
         entry = self.hass.config_entries.async_entry_for_domain_unique_id(
@@ -395,27 +409,22 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(
                 title=transmitter_title(serial_number),
                 data=data,
-                subentries=_dedupe(subentries),
+                options=entry_options(covers),
             )
 
         if entry.data.get(CONF_YAML_IMPORTED):
             return self.async_abort(reason="already_configured")
 
+        existing = list(entry.options.get(CONF_COVERS, []))
+        configured = {cover[CONF_CHANNEL] for cover in existing}
+        new = [cover for cover in covers if cover[CONF_CHANNEL] not in configured]
         self.hass.config_entries.async_update_entry(
-            entry, data={**entry.data, CONF_YAML_IMPORTED: True}
+            entry,
+            data={**entry.data, CONF_YAML_IMPORTED: True},
+            options=entry_options(
+                existing + new, list(entry.options.get(CONF_GROUPS, []))
+            ),
         )
-        existing = {sub.unique_id for sub in entry.subentries.values()}
-        new = [sub for sub in _dedupe(subentries) if sub["unique_id"] not in existing]
-        for sub in new:
-            self.hass.config_entries.async_add_subentry(
-                entry,
-                ConfigSubentry(
-                    data=sub["data"],
-                    subentry_type=sub["subentry_type"],
-                    title=sub["title"],
-                    unique_id=sub["unique_id"],
-                ),
-            )
         return self.async_abort(reason="already_configured")
 
     async def async_step_reconfigure(
@@ -480,8 +489,7 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
 def _legacy_custom_names(hass: HomeAssistant, serial_number: str) -> dict[int, str]:
     """Return the names users gave legacy (YAML) cover entities, by channel.
 
-    They become the cover (device) names; the cover entity then drops its
-    duplicate name when it is added.
+    They become the cover names shown in the options.
     """
     registry = er.async_get(hass)
     names: dict[int, str] = {}
@@ -497,55 +505,107 @@ def _legacy_custom_names(hass: HomeAssistant, serial_number: str) -> dict[int, s
     return names
 
 
-def _dedupe(subentries: list[ConfigSubentryData]) -> list[ConfigSubentryData]:
-    """Drop subentries with a duplicate unique ID (first one wins)."""
-    seen: set[str | None] = set()
+def _dedupe(covers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop covers with a duplicate channel (first one wins)."""
+    seen: set[int] = set()
     result = []
-    for sub in subentries:
-        if sub["unique_id"] in seen:
-            _LOGGER.warning("Duplicate Elero channel in YAML: %s", sub["title"])
+    for cover in covers:
+        if cover[CONF_CHANNEL] in seen:
+            _LOGGER.warning("Duplicate Elero channel in YAML: %s", cover[CONF_NAME])
             continue
-        seen.add(sub["unique_id"])
-        result.append(sub)
+        seen.add(cover[CONF_CHANNEL])
+        result.append(cover)
     return result
 
 
-def _configured_channels(entry: ConfigEntry) -> dict[int, str]:
-    """Return configured cover channels mapped to their titles."""
+def _cover_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
+    """Return the form fields shared by adding and changing a cover."""
     return {
-        sub.data[CONF_CHANNEL]: sub.title
-        for sub in entry.subentries.values()
-        if sub.subentry_type == SUBENTRY_COVER
+        vol.Required(
+            CONF_NAME, default=defaults.get(CONF_NAME, vol.UNDEFINED)
+        ): TextSelector(),
+        vol.Required(
+            CONF_DEVICE_CLASS,
+            default=_device_class_to_option(
+                defaults.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS)
+            ),
+        ): _device_class_selector(),
+        vol.Required(
+            CONF_SUPPORTED_FEATURES,
+            default=list(
+                defaults.get(CONF_SUPPORTED_FEATURES, DEFAULT_SUPPORTED_FEATURES)
+            ),
+        ): _features_selector(),
     }
 
 
-class CoverSubentryFlow(ConfigSubentryFlow):
-    """Add or change a cover on a transmitter channel."""
+class EleroOptionsFlow(OptionsFlow):
+    """Manage the covers and Elero groups of a transmitter.
 
-    async def async_step_user(
+    All covers and groups are entities of the one transmitter device. The
+    entry is reloaded when the options change.
+    """
+
+    def __init__(self) -> None:
+        """Initialize the flow."""
+        self._covers: list[dict[str, Any]] = []
+        self._groups: list[dict[str, Any]] = []
+        self._selected: Any = None
+
+    async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Add a cover."""
-        entry = self._get_entry()
-        configured = _configured_channels(entry)
+    ) -> ConfigFlowResult:
+        """Choose what to change."""
+        options = self.config_entry.options
+        self._covers = [dict(cover) for cover in options.get(CONF_COVERS, [])]
+        self._groups = [dict(group) for group in options.get(CONF_GROUPS, [])]
+        menu = ["add_cover"]
+        if self._covers:
+            menu += ["edit_cover", "remove_covers"]
+        if len(self._covers) >= 2:
+            menu.append("add_group")
+        if self._groups:
+            menu += ["edit_group", "remove_groups"]
+        return self.async_show_menu(step_id="init", menu_options=menu)
 
-        if user_input is not None:
-            channel = int(user_input[CONF_CHANNEL])
-            return self.async_create_entry(
-                title=user_input[CONF_NAME],
-                data={
-                    CONF_CHANNEL: channel,
-                    CONF_DEVICE_CLASS: _option_to_device_class(
-                        user_input[CONF_DEVICE_CLASS]
-                    ),
-                    CONF_SUPPORTED_FEATURES: user_input[CONF_SUPPORTED_FEATURES],
-                },
-                unique_id=cover_unique_id(channel),
+    @callback
+    def _save(self) -> ConfigFlowResult:
+        return self.async_create_entry(data=entry_options(self._covers, self._groups))
+
+    def _cover_choices(self) -> list[SelectOptionDict]:
+        return [
+            SelectOptionDict(
+                value=str(cover[CONF_CHANNEL]),
+                label=f"{cover[CONF_CHANNEL]}: {cover[CONF_NAME]}",
             )
+            for cover in sorted(self._covers, key=lambda c: c[CONF_CHANNEL])
+        ]
+
+    def _group_choices(self) -> list[SelectOptionDict]:
+        return [
+            SelectOptionDict(value=group[CONF_GROUP_ID], label=group[CONF_NAME])
+            for group in self._groups
+        ]
+
+    async def async_step_add_cover(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a cover on a free channel."""
+        configured = {cover[CONF_CHANNEL] for cover in self._covers}
+        if user_input is not None:
+            self._covers.append(
+                cover_option(
+                    user_input[CONF_NAME],
+                    int(user_input[CONF_CHANNEL]),
+                    _option_to_device_class(user_input[CONF_DEVICE_CLASS]),
+                    user_input[CONF_SUPPORTED_FEATURES],
+                )
+            )
+            return self._save()
 
         learned: set[int] = set()
-        if entry.state is ConfigEntryState.LOADED:
-            learned = entry.runtime_data.transmitter.learned_channels
+        if self.config_entry.state is ConfigEntryState.LOADED:
+            learned = self.config_entry.runtime_data.transmitter.learned_channels
         candidates = sorted(learned) or list(range(MIN_CHANNEL, MAX_CHANNEL + 1))
         free = [ch for ch in candidates if ch not in configured]
         if not free:
@@ -560,70 +620,88 @@ class CoverSubentryFlow(ConfigSubentryFlow):
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
-                vol.Required(
-                    CONF_DEVICE_CLASS,
-                    default=_device_class_to_option(DEFAULT_ELERO_DEVICE_CLASS),
-                ): _device_class_selector(),
-                vol.Required(
-                    CONF_SUPPORTED_FEATURES, default=DEFAULT_SUPPORTED_FEATURES
-                ): _features_selector(),
+                **{
+                    key: value
+                    for key, value in _cover_schema({}).items()
+                    if key != CONF_NAME
+                },
             }
         )
-        return self.async_show_form(step_id="user", data_schema=schema)
+        return self.async_show_form(step_id="add_cover", data_schema=schema)
 
-    async def async_step_reconfigure(
+    async def async_step_edit_cover(
         self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change name, type and features of a cover (the channel is fixed)."""
-        entry = self._get_entry()
-        subentry = self._get_reconfigure_subentry()
-
+    ) -> ConfigFlowResult:
+        """Choose the cover to change."""
         if user_input is not None:
-            return self.async_update_and_abort(
-                entry,
-                subentry,
-                title=user_input[CONF_NAME],
-                data_updates={
+            self._selected = int(user_input[CONF_CHANNEL])
+            return await self.async_step_cover_details()
+        return self.async_show_form(
+            step_id="edit_cover",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CHANNEL): SelectSelector(
+                        SelectSelectorConfig(
+                            options=self._cover_choices(),
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_cover_details(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change name, type and features of a cover (the channel is fixed)."""
+        cover = next(c for c in self._covers if c[CONF_CHANNEL] == self._selected)
+        if user_input is not None:
+            cover.update(
+                {
+                    CONF_NAME: user_input[CONF_NAME],
                     CONF_DEVICE_CLASS: _option_to_device_class(
                         user_input[CONF_DEVICE_CLASS]
                     ),
                     CONF_SUPPORTED_FEATURES: user_input[CONF_SUPPORTED_FEATURES],
-                },
+                }
             )
-
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_NAME, default=subentry.title): TextSelector(),
-                vol.Required(
-                    CONF_DEVICE_CLASS,
-                    default=_device_class_to_option(
-                        subentry.data.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS)
-                    ),
-                ): _device_class_selector(),
-                vol.Required(
-                    CONF_SUPPORTED_FEATURES,
-                    default=list(subentry.data[CONF_SUPPORTED_FEATURES]),
-                ): _features_selector(),
-            }
-        )
+            return self._save()
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=schema,
-            description_placeholders={CONF_CHANNEL: str(subentry.data[CONF_CHANNEL])},
+            step_id="cover_details",
+            data_schema=vol.Schema(_cover_schema(cover)),
+            description_placeholders={CONF_CHANNEL: str(cover[CONF_CHANNEL])},
         )
 
+    async def async_step_remove_covers(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove covers; groups keep their remaining members."""
+        if user_input is not None:
+            removed = {int(ch) for ch in user_input[CONF_CHANNELS]}
+            self._covers = [c for c in self._covers if c[CONF_CHANNEL] not in removed]
+            groups = []
+            for group in self._groups:
+                channels = [ch for ch in group[CONF_CHANNELS] if ch not in removed]
+                if len(channels) >= 2:
+                    groups.append({**group, CONF_CHANNELS: channels})
+            self._groups = groups
+            return self._save()
+        return self.async_show_form(
+            step_id="remove_covers",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CHANNELS, default=[]): SelectSelector(
+                        SelectSelectorConfig(
+                            options=self._cover_choices(),
+                            multiple=True,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
+        )
 
-class GroupSubentryFlow(ConfigSubentryFlow):
-    """Add or change an Elero group (one radio command for several channels)."""
-
-    def _schema(
-        self, entry: ConfigEntry, defaults: dict[str, Any] | None = None
-    ) -> vol.Schema:
-        defaults = defaults or {}
-        options = [
-            SelectOptionDict(value=str(ch), label=f"{ch}: {title}")
-            for ch, title in sorted(_configured_channels(entry).items())
-        ]
+    def _group_schema(self, defaults: dict[str, Any]) -> vol.Schema:
         return vol.Schema(
             {
                 vol.Required(
@@ -634,67 +712,111 @@ class GroupSubentryFlow(ConfigSubentryFlow):
                     default=[str(ch) for ch in defaults.get(CONF_CHANNELS, [])],
                 ): SelectSelector(
                     SelectSelectorConfig(
-                        options=options, multiple=True, mode=SelectSelectorMode.LIST
+                        options=self._cover_choices(),
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
                     )
                 ),
                 vol.Required(
                     CONF_SUPPORTED_FEATURES,
-                    default=defaults.get(
-                        CONF_SUPPORTED_FEATURES, DEFAULT_SUPPORTED_FEATURES
+                    default=list(
+                        defaults.get(
+                            CONF_SUPPORTED_FEATURES, DEFAULT_SUPPORTED_FEATURES
+                        )
                     ),
                 ): _features_selector(),
             }
         )
 
-    async def async_step_user(
+    async def async_step_add_group(
         self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Add a group."""
-        entry = self._get_entry()
-        if len(_configured_channels(entry)) < 2:
-            return self.async_abort(reason="not_enough_covers")
-
+    ) -> ConfigFlowResult:
+        """Add an Elero group (one radio command for several channels)."""
         errors: dict[str, str] = {}
         if user_input is not None:
             channels = sorted(int(ch) for ch in user_input[CONF_CHANNELS])
             if len(channels) < 2:
                 errors[CONF_CHANNELS] = "select_two_channels"
             else:
-                return self.async_create_entry(
-                    title=user_input[CONF_NAME],
-                    data={
-                        CONF_CHANNELS: channels,
-                        CONF_SUPPORTED_FEATURES: user_input[CONF_SUPPORTED_FEATURES],
-                    },
+                self._groups.append(
+                    group_option(
+                        user_input[CONF_NAME],
+                        channels,
+                        user_input[CONF_SUPPORTED_FEATURES],
+                    )
                 )
+                return self._save()
         return self.async_show_form(
-            step_id="user", data_schema=self._schema(entry), errors=errors
+            step_id="add_group",
+            data_schema=self._group_schema(user_input or {}),
+            errors=errors,
         )
 
-    async def async_step_reconfigure(
+    async def async_step_edit_group(
         self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
+    ) -> ConfigFlowResult:
+        """Choose the group to change."""
+        if user_input is not None:
+            self._selected = user_input[CONF_GROUP_ID]
+            return await self.async_step_group_details()
+        return self.async_show_form(
+            step_id="edit_group",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_GROUP_ID): SelectSelector(
+                        SelectSelectorConfig(
+                            options=self._group_choices(),
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_group_details(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Change a group."""
-        entry = self._get_entry()
-        subentry = self._get_reconfigure_subentry()
+        group = next(g for g in self._groups if g[CONF_GROUP_ID] == self._selected)
         errors: dict[str, str] = {}
         if user_input is not None:
             channels = sorted(int(ch) for ch in user_input[CONF_CHANNELS])
             if len(channels) < 2:
                 errors[CONF_CHANNELS] = "select_two_channels"
             else:
-                return self.async_update_and_abort(
-                    entry,
-                    subentry,
-                    title=user_input[CONF_NAME],
-                    data={
+                group.update(
+                    {
+                        CONF_NAME: user_input[CONF_NAME],
                         CONF_CHANNELS: channels,
                         CONF_SUPPORTED_FEATURES: user_input[CONF_SUPPORTED_FEATURES],
-                    },
+                    }
                 )
-        defaults = {CONF_NAME: subentry.title, **subentry.data}
+                return self._save()
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=self._schema(entry, defaults),
+            step_id="group_details",
+            data_schema=self._group_schema(group),
             errors=errors,
+        )
+
+    async def async_step_remove_groups(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove groups."""
+        if user_input is not None:
+            removed = set(user_input[CONF_GROUPS])
+            self._groups = [g for g in self._groups if g[CONF_GROUP_ID] not in removed]
+            return self._save()
+        return self.async_show_form(
+            step_id="remove_groups",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_GROUPS, default=[]): SelectSelector(
+                        SelectSelectorConfig(
+                            options=self._group_choices(),
+                            multiple=True,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
         )

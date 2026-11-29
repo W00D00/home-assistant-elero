@@ -33,12 +33,14 @@ CONF_CHANNEL = "channel"
 CONF_CHANNELS = "channels"
 CONF_SUPPORTED_FEATURES = "supported_features"
 CONF_COVERS = "covers"
+CONF_GROUPS = "groups"
+CONF_GROUP_ID = "id"
 CONF_YAML_IMPORTED = "yaml_imported"
 
 CONNECTION_SERIAL = "serial"
 CONNECTION_REMOTE = "remote"
 
-# Subentry types.
+# Subentry types of config entry version 1, migrated to the entry options.
 SUBENTRY_COVER = "cover"
 SUBENTRY_GROUP = "group"
 

@@ -19,7 +19,6 @@ from homeassistant.components.cover import (
     CoverEntityFeature,
     CoverState,
 )
-from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
     ATTR_ENTITY_ID,
@@ -40,14 +39,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.elero.const import (
-    ATTR_CHANNELS,
-    ATTR_ELERO_STATE,
-    CONF_CHANNELS,
-    CONF_SUPPORTED_FEATURES,
-    DOMAIN,
-    SUBENTRY_GROUP,
-)
+from custom_components.elero.const import ATTR_CHANNELS, ATTR_ELERO_STATE, DOMAIN
 from custom_components.elero.cover import (
     EleroCover,
     EleroGroupCover,
@@ -70,13 +62,15 @@ from .conftest import (
     STATUS_MOVING_UP,
     STATUS_TOP,
     FakeStick,
-    cover_subentry_data,
-    serial_entry_data,
+    cover_options,
+    elero_entry,
+    group_options,
 )
 
 LIVING_ROOM = "cover.living_room"
 KITCHEN = "cover.kitchen"
 GROUP = "cover.ground_floor"
+GROUP_ID = "01GROUPID"
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -88,23 +82,19 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 @pytest.fixture
 def group_entry() -> MockConfigEntry:
     """Return a config entry with three covers and an Elero group."""
-    return MockConfigEntry(
-        domain=DOMAIN,
-        unique_id=SERIAL_NUMBER,
-        data=serial_entry_data(),
-        subentries_data=[
-            cover_subentry_data(1, "Living room"),
-            cover_subentry_data(2, "Kitchen"),
-            cover_subentry_data(3, "Office", device_class="roller shutter"),
-            ConfigSubentryData(
-                data={
-                    CONF_CHANNELS: [1, 2],
-                    CONF_SUPPORTED_FEATURES: ["up", "down", "stop", "close_tilt"],
-                },
-                subentry_type=SUBENTRY_GROUP,
-                title="Ground floor",
-                unique_id=None,
-            ),
+    return elero_entry(
+        [
+            cover_options(1, "Living room"),
+            cover_options(2, "Kitchen"),
+            cover_options(3, "Office", device_class="roller shutter"),
+        ],
+        [
+            group_options(
+                GROUP_ID,
+                "Ground floor",
+                [1, 2],
+                ["up", "down", "stop", "close_tilt"],
+            )
         ],
     )
 
@@ -136,8 +126,8 @@ def test_state_before_first_response(stick: FakeStick) -> None:
     """The state can be written before the receiver has answered."""
     transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
     transmitter.connect()
-    cover = EleroCover(transmitter, "hub", "Cover", 1, "roller shutter", ["up"])
-    group = EleroGroupCover(transmitter, "hub", "Group", "g1", [cover], ["up"])
+    cover = EleroCover(transmitter, "Cover", 1, "roller shutter", ["up"])
+    group = EleroGroupCover(transmitter, "Group", "g1", [cover], ["up"])
     for entity in (cover, group):
         assert entity.state is None
         assert entity.is_opening is False
@@ -214,13 +204,8 @@ async def test_services(
 
 
 async def test_tilt_position_service(hass: HomeAssistant, stick: FakeStick) -> None:
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        unique_id=SERIAL_NUMBER,
-        data=serial_entry_data(),
-        subentries_data=[
-            cover_subentry_data(4, "Tilt", features=["set_tilt_position", "stop_tilt"])
-        ],
+    entry = elero_entry(
+        [cover_options(4, "Tilt", features=["set_tilt_position", "stop_tilt"])]
     )
     await _setup(hass, entry)
     stick.sent.clear()
@@ -332,19 +317,7 @@ async def test_group_services(
 
 
 async def test_group_without_configured_members(hass: HomeAssistant) -> None:
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        unique_id=SERIAL_NUMBER,
-        data=serial_entry_data(),
-        subentries_data=[
-            ConfigSubentryData(
-                data={CONF_CHANNELS: [7, 8], CONF_SUPPORTED_FEATURES: ["up"]},
-                subentry_type=SUBENTRY_GROUP,
-                title="Ghost",
-                unique_id=None,
-            )
-        ],
-    )
+    entry = elero_entry([], [group_options("ghost", "Ghost", [7, 8], ["up"])])
     await _setup(hass, entry)
     assert hass.states.get("cover.ghost") is None
 
@@ -385,25 +358,30 @@ async def test_group_command_failure_raises(
     assert hass.states.get(KITCHEN).state == STATE_UNAVAILABLE
 
 
-async def test_group_device_is_not_removable(
+async def test_all_entities_belong_to_the_transmitter(
     hass: HomeAssistant,
     group_entry: MockConfigEntry,
     device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
 ) -> None:
-    from custom_components.elero import async_remove_config_entry_device
-
+    """One device (the transmitter) with an entity per cover and group."""
     await _setup(hass, group_entry)
-    group_subentry = next(
-        sub
-        for sub in group_entry.subentries.values()
-        if sub.subentry_type == SUBENTRY_GROUP
+    hub = device_registry.async_get_device_by_identifier(
+        (DOMAIN, SERIAL_NUMBER), group_entry.entry_id
     )
-    device = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{SERIAL_NUMBER}_group_{group_subentry.subentry_id}"),
-        group_entry.entry_id,
+    devices = dr.async_entries_for_config_entry(device_registry, group_entry.entry_id)
+    assert [device.id for device in devices] == [hub.id]
+    entities = er.async_entries_for_device(entity_registry, hub.id)
+    assert sorted(entity.entity_id for entity in entities) == [
+        "cover.ground_floor",
+        "cover.kitchen",
+        "cover.living_room",
+        "cover.office",
+    ]
+    # Home Assistant shows the entity name after the device name.
+    assert hass.states.get(LIVING_ROOM).attributes["friendly_name"] == (
+        f"Elero Transmitter {SERIAL_NUMBER} Living room"
     )
-    assert device is not None
-    assert not await async_remove_config_entry_device(hass, group_entry, device)
 
 
 async def test_group_unique_id(
@@ -413,13 +391,8 @@ async def test_group_unique_id(
 ) -> None:
     await _setup(hass, group_entry)
     entity = entity_registry.async_get(GROUP)
-    group_subentry = next(
-        sub
-        for sub in group_entry.subentries.values()
-        if sub.subentry_type == SUBENTRY_GROUP
-    )
-    assert entity.unique_id == f"{SERIAL_NUMBER}_group_{group_subentry.subentry_id}"
-    assert entity.config_subentry_id == group_subentry.subentry_id
+    assert entity.unique_id == f"{SERIAL_NUMBER}_group_{GROUP_ID}"
+    assert entity.config_subentry_id is None
 
 
 async def test_legacy_platform_creates_no_entities(
