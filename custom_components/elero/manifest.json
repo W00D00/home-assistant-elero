@@ -2,6 +2,7 @@
   "domain": "elero",
   "name": "Elero",
   "after_dependencies": ["usb"],
+  "categories": ["blinds_curtains"],
   "codeowners": ["@W00D00"],
   "config_flow": true,
   "documentation": "https://github.com/W00D00/home-assistant-elero",
