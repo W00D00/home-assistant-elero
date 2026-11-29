@@ -1,0 +1,73 @@
+"""Constants for the Elero integration."""
+
+from __future__ import annotations
+
+from homeassistant.components.cover import CoverDeviceClass, CoverEntityFeature
+
+DOMAIN = "elero"
+
+# Default serial info, used to recognise the stick.
+DEFAULT_BRAND = "elero"
+DEFAULT_PRODUCT = "Transmitter Stick"
+MANUFACTURER = "elero GmbH"
+TRANSMITTER_MODEL = "Centero Transmitter Stick"
+
+# Default serial connection details.
+DEFAULT_BAUDRATE = 38400
+DEFAULT_BYTESIZE = 8
+DEFAULT_PARITY = "N"
+DEFAULT_STOPBITS = 1
+
+# Config keys (YAML and config entry data).
+CONF_BAUDRATE = "baudrate"
+CONF_BYTESIZE = "bytesize"
+CONF_PARITY = "parity"
+CONF_STOPBITS = "stopbits"
+CONF_TRANSMITTER_SERIAL_NUMBER = "serial_number"
+CONF_DEVICE_PATH = "device_path"
+CONF_TRANSMITTERS = "transmitters"
+CONF_REMOTE_TRANSMITTERS = "remote_transmitters"
+CONF_REMOTE_TRANSMITTERS_ADDRESS = "address"
+CONF_CONNECTION = "connection"
+CONF_CHANNEL = "channel"
+CONF_CHANNELS = "channels"
+CONF_SUPPORTED_FEATURES = "supported_features"
+CONF_COVERS = "covers"
+CONF_YAML_IMPORTED = "yaml_imported"
+
+CONNECTION_SERIAL = "serial"
+CONNECTION_REMOTE = "remote"
+
+# Subentry types.
+SUBENTRY_COVER = "cover"
+SUBENTRY_GROUP = "group"
+
+# The transmitter supports 15 channels (channel 16 is buggy on the stick).
+MIN_CHANNEL = 1
+MAX_CHANNEL = 15
+
+# Elero device classes (YAML values) mapped to HA cover device classes.
+ELERO_COVER_DEVICE_CLASSES: dict[str, CoverDeviceClass] = {
+    "awning": CoverDeviceClass.AWNING,
+    "interior shading": CoverDeviceClass.SHADE,
+    "roller shutter": CoverDeviceClass.SHUTTER,
+    "rolling door": CoverDeviceClass.GARAGE,
+    "venetian blind": CoverDeviceClass.BLIND,
+}
+DEFAULT_ELERO_DEVICE_CLASS = "roller shutter"
+
+# Supported feature names (YAML values) mapped to HA cover features.
+SUPPORTED_FEATURES: dict[str, CoverEntityFeature] = {
+    "up": CoverEntityFeature.OPEN,
+    "down": CoverEntityFeature.CLOSE,
+    "stop": CoverEntityFeature.STOP,
+    "set_position": CoverEntityFeature.SET_POSITION,
+    "open_tilt": CoverEntityFeature.OPEN_TILT,
+    "close_tilt": CoverEntityFeature.CLOSE_TILT,
+    "stop_tilt": CoverEntityFeature.STOP_TILT,
+    "set_tilt_position": CoverEntityFeature.SET_TILT_POSITION,
+}
+DEFAULT_SUPPORTED_FEATURES = ["up", "down", "stop"]
+
+ATTR_ELERO_STATE = "elero_state"
+ATTR_CHANNELS = "channels"

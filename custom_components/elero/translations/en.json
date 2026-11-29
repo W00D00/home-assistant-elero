@@ -1,0 +1,158 @@
+{
+  "config": {
+    "flow_title": "Elero Transmitter {serial_number}",
+    "step": {
+      "user": {
+        "title": "Elero Transmitter Stick",
+        "description": "How is the Elero Centero Transmitter Stick connected?",
+        "menu_options": {
+          "serial": "USB / serial port",
+          "remote": "Network (ser2net)"
+        }
+      },
+      "serial": {
+        "title": "USB transmitter stick",
+        "data": {
+          "device_path": "Serial port",
+          "serial_number": "Serial number",
+          "add_channels": "Create a cover for every taught channel"
+        },
+        "data_description": {
+          "device_path": "Prefer the /dev/serial/by-id path, it does not change after a reboot.",
+          "serial_number": "Only needed if the stick is not detected automatically."
+        }
+      },
+      "remote": {
+        "title": "Network transmitter stick",
+        "data": {
+          "address": "Address",
+          "serial_number": "Serial number",
+          "add_channels": "Create a cover for every taught channel"
+        },
+        "data_description": {
+          "address": "host:port of the ser2net server, e.g. 192.168.1.10:2000."
+        }
+      },
+      "usb_confirm": {
+        "title": "Elero Transmitter Stick found",
+        "description": "Set up the Elero Transmitter Stick {serial_number} on {device_path}?",
+        "data": {
+          "add_channels": "Create a cover for every taught channel"
+        }
+      },
+      "reconfigure": {
+        "title": "Change connection",
+        "data": {
+          "device_path": "Serial port",
+          "address": "Address"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the transmitter stick.",
+      "serial_number_required": "The serial number could not be detected, please enter it.",
+      "wrong_stick": "This port belongs to a different transmitter stick (other serial number)."
+    },
+    "abort": {
+      "already_configured": "This transmitter stick is already configured.",
+      "no_serial_number": "The discovered device has no serial number.",
+      "reconfigure_successful": "The connection was changed."
+    }
+  },
+  "config_subentries": {
+    "cover": {
+      "initiate_flow": {
+        "user": "Add cover"
+      },
+      "entry_type": "Cover",
+      "step": {
+        "user": {
+          "title": "Add cover",
+          "data": {
+            "name": "Name",
+            "channel": "Channel",
+            "device_class": "Type",
+            "supported_features": "Supported functions"
+          }
+        },
+        "reconfigure": {
+          "title": "Change cover (channel {channel})",
+          "data": {
+            "name": "Name",
+            "device_class": "Type",
+            "supported_features": "Supported functions"
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "All channels of this transmitter are already in use.",
+        "reconfigure_successful": "The cover was changed."
+      }
+    },
+    "group": {
+      "initiate_flow": {
+        "user": "Add Elero group"
+      },
+      "entry_type": "Elero group",
+      "step": {
+        "user": {
+          "title": "Add Elero group",
+          "description": "An Elero group sends one radio command to all selected channels, so the covers move at the same time. Experimental: some receivers may not react reliably to group commands.",
+          "data": {
+            "name": "Name",
+            "channels": "Covers",
+            "supported_features": "Supported functions"
+          }
+        },
+        "reconfigure": {
+          "title": "Change Elero group",
+          "data": {
+            "name": "Name",
+            "channels": "Covers",
+            "supported_features": "Supported functions"
+          }
+        }
+      },
+      "error": {
+        "select_two_channels": "Select at least two covers."
+      },
+      "abort": {
+        "not_enough_covers": "Add at least two covers before creating a group.",
+        "reconfigure_successful": "The group was changed."
+      }
+    }
+  },
+  "selector": {
+    "device_class": {
+      "options": {
+        "awning": "Awning",
+        "interior_shading": "Interior shading",
+        "roller_shutter": "Roller shutter",
+        "rolling_door": "Rolling door",
+        "venetian_blind": "Venetian blind"
+      }
+    },
+    "supported_features": {
+      "options": {
+        "up": "Up",
+        "down": "Down",
+        "stop": "Stop",
+        "set_position": "Set position (0 down, 25 ventilation, 75 intermediate, 100 up)",
+        "open_tilt": "Open tilt (intermediate position)",
+        "close_tilt": "Close tilt (ventilation position)",
+        "stop_tilt": "Stop tilt",
+        "set_tilt_position": "Set tilt position"
+      }
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "Elero YAML configuration is deprecated",
+      "description": "Your Elero transmitters and covers from YAML have been imported into the UI. Remove the `{domain}:` section and all covers with `platform: {domain}` from your configuration.yaml and restart Home Assistant to fix this issue."
+    },
+    "yaml_import_incomplete": {
+      "title": "Elero YAML configuration could not be fully imported",
+      "description": "Parts of your Elero YAML configuration could not be imported into the UI:\n\n{problems}\n\nFix the problem (for example plug in the stick) and restart Home Assistant, or add the missing transmitters and covers in the UI. Do not remove the YAML configuration yet."
+    }
+  }
+}
