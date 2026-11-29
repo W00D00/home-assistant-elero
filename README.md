@@ -75,7 +75,9 @@ is imported automatically on the first start of version 4.0.0:
 - one config entry per transmitter, local sticks are matched by serial number,
 - one cover per configured channel with its name, type and supported functions,
 - existing entities are taken over: as the unique IDs stay the same, entity IDs,
-  custom names, areas and the history are kept.
+  areas and the history are kept. A custom name given to an entity in the UI becomes
+  the name of the cover device (the entity uses the device name), so the displayed
+  name stays the same.
 
 The YAML is imported once per transmitter. If a transmitter has already been set up in
 the UI, only channels that are not configured yet are added, so changes made in the UI

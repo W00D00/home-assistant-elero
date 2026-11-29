@@ -180,7 +180,9 @@ async def test_yaml_import_takes_over_existing_entities(
 
     covers = {sub.data[CONF_CHANNEL]: sub for sub in entry.subentries.values()}
     assert set(covers) == {1, 2}
-    assert covers[1].title == "livingroom_door"
+    # The custom entity name becomes the device name.
+    assert covers[1].title == "Wohnzimmer Tür"
+    assert covers[2].title == "livingroom_window"
     assert covers[1].data[CONF_DEVICE_CLASS] == "rolling door"
     assert covers[2].data[CONF_SUPPORTED_FEATURES] == [
         "up",
@@ -191,7 +193,7 @@ async def test_yaml_import_takes_over_existing_entities(
 
     taken_over = entity_registry.async_get(legacy.entity_id)
     assert taken_over.entity_id == "cover.livingroom_door"
-    assert taken_over.name == "Wohnzimmer Tür"
+    assert taken_over.name is None
     assert taken_over.config_entry_id == entry.entry_id
     assert taken_over.device_id is not None
     state = hass.states.get("cover.livingroom_door")

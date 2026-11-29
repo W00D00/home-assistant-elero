@@ -18,7 +18,8 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
     SelectOptionDict,
@@ -375,9 +376,10 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
         data = {**import_data, CONF_YAML_IMPORTED: True}
         covers = data.pop(CONF_COVERS, [])
         serial_number = data[CONF_TRANSMITTER_SERIAL_NUMBER]
+        custom_names = _legacy_custom_names(self.hass, serial_number)
         subentries = [
             cover_subentry(
-                cover[CONF_NAME],
+                custom_names.get(cover[CONF_CHANNEL], cover[CONF_NAME]),
                 cover[CONF_CHANNEL],
                 cover[CONF_DEVICE_CLASS],
                 cover[CONF_SUPPORTED_FEATURES],
@@ -390,10 +392,14 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
             DOMAIN, serial_number
         )
         if entry is None:
+            subentries = _dedupe(subentries)
+            _move_custom_names_to_devices(
+                self.hass, serial_number, custom_names, subentries
+            )
             return self.async_create_entry(
                 title=transmitter_title(serial_number),
                 data=data,
-                subentries=_dedupe(subentries),
+                subentries=subentries,
             )
 
         if entry.data.get(CONF_YAML_IMPORTED):
@@ -403,9 +409,9 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
             entry, data={**entry.data, CONF_YAML_IMPORTED: True}
         )
         existing = {sub.unique_id for sub in entry.subentries.values()}
-        for sub in _dedupe(subentries):
-            if sub["unique_id"] in existing:
-                continue
+        new = [sub for sub in _dedupe(subentries) if sub["unique_id"] not in existing]
+        _move_custom_names_to_devices(self.hass, serial_number, custom_names, new)
+        for sub in new:
             self.hass.config_entries.async_add_subentry(
                 entry,
                 ConfigSubentry(
@@ -474,6 +480,45 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
         )
+
+
+def _legacy_custom_names(hass: HomeAssistant, serial_number: str) -> dict[int, str]:
+    """Return the names users gave legacy (YAML) cover entities, by channel."""
+    registry = er.async_get(hass)
+    names: dict[int, str] = {}
+    for channel in range(MIN_CHANNEL, MAX_CHANNEL + 1):
+        entity_id = registry.async_get_entity_id(
+            "cover", DOMAIN, f"{serial_number}_{channel}"
+        )
+        if entity_id is None:
+            continue
+        entity = registry.async_get(entity_id)
+        if entity and entity.config_entry_id is None and entity.name:
+            names[channel] = entity.name
+    return names
+
+
+def _move_custom_names_to_devices(
+    hass: HomeAssistant,
+    serial_number: str,
+    custom_names: dict[int, str],
+    subentries: list[ConfigSubentryData],
+) -> None:
+    """Clear the entity names that become the device (subentry) names.
+
+    The entities use the device name. A name kept on the entity would be
+    appended to the device name ("<device> <entity name>").
+    """
+    registry = er.async_get(hass)
+    for sub in subentries:
+        channel = sub["data"][CONF_CHANNEL]
+        if channel not in custom_names:
+            continue
+        entity_id = registry.async_get_entity_id(
+            "cover", DOMAIN, f"{serial_number}_{channel}"
+        )
+        if entity_id is not None:
+            registry.async_update_entity(entity_id, name=None)
 
 
 def _dedupe(subentries: list[ConfigSubentryData]) -> list[ConfigSubentryData]:
