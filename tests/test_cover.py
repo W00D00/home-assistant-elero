@@ -379,8 +379,9 @@ async def test_all_entities_belong_to_the_transmitter(
         "cover.office",
     ]
     # Home Assistant shows the entity name after the device name.
-    assert hass.states.get(LIVING_ROOM).attributes["friendly_name"] == (
-        f"Elero Transmitter {SERIAL_NUMBER} Living room"
+    assert hub.name == "Elero"
+    assert (
+        hass.states.get(LIVING_ROOM).attributes["friendly_name"] == "Elero Living room"
     )
 
 

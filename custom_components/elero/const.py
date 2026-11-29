@@ -19,6 +19,8 @@ DEFAULT_PARITY = "N"
 DEFAULT_STOPBITS = 1
 
 # Config keys (YAML and config entry data).
+DEVICE_NAME = "Elero"
+
 CONF_BAUDRATE = "baudrate"
 CONF_BYTESIZE = "bytesize"
 CONF_PARITY = "parity"

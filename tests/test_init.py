@@ -523,3 +523,38 @@ async def test_removed_cover_entity_is_deleted(
     assert entity_registry.async_get("cover.kitchen") is None
     assert hass.states.get("cover.kitchen") is None
     assert entity_registry.async_get("cover.living_room") is not None
+
+
+async def test_device_names_of_several_transmitters(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    device_registry: dr.DeviceRegistry,
+) -> None:
+    """The first transmitter is "Elero", further ones get the serial number."""
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        title="Elero Transmitter REMOTE1",
+        unique_id="REMOTE1",
+        version=2,
+        data={
+            CONF_CONNECTION: CONNECTION_REMOTE,
+            CONF_REMOTE_TRANSMITTERS_ADDRESS: "10.0.0.2:2000",
+            "serial_number": "REMOTE1",
+        },
+        options={CONF_COVERS: [], CONF_GROUPS: []},
+    )
+    config_entry.add_to_hass(hass)
+    second.add_to_hass(hass)
+    # Setting up the integration sets up both entries.
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert second.state is ConfigEntryState.LOADED
+
+    first_hub = device_registry.async_get_device_by_identifier(
+        (DOMAIN, SERIAL_NUMBER), config_entry.entry_id
+    )
+    second_hub = device_registry.async_get_device_by_identifier(
+        (DOMAIN, "REMOTE1"), second.entry_id
+    )
+    assert first_hub.name == "Elero"
+    assert second_hub.name == "Elero REMOTE1"

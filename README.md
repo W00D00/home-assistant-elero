@@ -62,8 +62,12 @@ Since version 4.0.0 the integration is set up in the Home Assistant UI:
 Every transmitter is one device; its covers and groups are entities of that device.
 The receivers cannot be identified over the air (only the channel is known), so they
 are no devices of their own. Each entity has its own name and can have its own area.
-Home Assistant shows the entity name after the device name (e.g. *Elero Transmitter
-A1B2C3D4 Kitchen*); rename the device (e.g. to *Elero*) or the entity to change that.
+Home Assistant shows every entity name after its device name, so the device name is
+kept short: the first transmitter is called *Elero* (e.g. *Elero Kitchen*), any
+further one *Elero <serial number>*. Rename the device to change that.
+
+*Change* and *Remove* entries for groups appear in the *Configure* menu once at least
+one group exists; groups need at least two covers.
 Unique IDs are `<serial number>_<channel>` for covers (same as in version 3.x) and
 `<serial number>_group_<group id>` for groups.
 

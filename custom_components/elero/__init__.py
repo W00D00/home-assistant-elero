@@ -45,6 +45,7 @@ from .const import (
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_PARITY,
     DEFAULT_STOPBITS,
+    DEVICE_NAME,
     DOMAIN,
     MANUFACTURER,
     SUBENTRY_COVER,
@@ -320,9 +321,25 @@ def _async_get_or_create_hub(
         identifiers={(DOMAIN, entry.data[CONF_TRANSMITTER_SERIAL_NUMBER])},
         manufacturer=MANUFACTURER,
         model=TRANSMITTER_MODEL,
-        name=entry.title,
+        name=transmitter_device_name(hass, entry),
         serial_number=entry.data[CONF_TRANSMITTER_SERIAL_NUMBER],
     )
+
+
+def transmitter_device_name(hass: HomeAssistant, entry: EleroConfigEntry) -> str:
+    """Return the name of a transmitter device.
+
+    Home Assistant shows every entity name after its device name, so the name
+    is kept short: "Elero" for the first transmitter, "Elero <serial number>"
+    for any further one.
+    """
+    entries = sorted(
+        hass.config_entries.async_entries(DOMAIN),
+        key=lambda other: (other.created_at, other.entry_id),
+    )
+    if not entries or entries[0].entry_id == entry.entry_id:
+        return DEVICE_NAME
+    return f"{DEVICE_NAME} {entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]}"
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> bool:
