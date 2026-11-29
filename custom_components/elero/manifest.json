@@ -1,14 +1,14 @@
 {
   "domain": "elero",
   "name": "Elero",
+  "after_dependencies": ["usb"],
   "codeowners": ["@W00D00"],
   "config_flow": true,
-  "after_dependencies": ["usb"],
   "documentation": "https://github.com/W00D00/home-assistant-elero",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/W00D00/home-assistant-elero/issues",
-  "requirements": ["pyserial>=3.4"],
+  "requirements": [],
   "usb": [
     {
       "vid": "0403",
