@@ -48,16 +48,23 @@ from custom_components.elero.const import (
     DOMAIN,
     SUBENTRY_GROUP,
 )
-from custom_components.elero.cover import position_to_payload, tilt_to_payload
+from custom_components.elero.cover import (
+    EleroCover,
+    EleroGroupCover,
+    position_to_payload,
+    tilt_to_payload,
+)
 from custom_components.elero.transmitter import (
     PAYLOAD_DOWN,
     PAYLOAD_INTERMEDIATE_POS,
     PAYLOAD_STOP,
     PAYLOAD_UP,
     PAYLOAD_VENTILATION_POS_TILTING,
+    EleroTransmitter,
 )
 
 from .conftest import (
+    DEVICE_PATH,
     SERIAL_NUMBER,
     STATUS_BOTTOM,
     STATUS_MOVING_UP,
@@ -123,6 +130,18 @@ def test_tilt_to_payload() -> None:
     assert tilt_to_payload(0) == PAYLOAD_VENTILATION_POS_TILTING
     assert tilt_to_payload(50) == PAYLOAD_VENTILATION_POS_TILTING
     assert tilt_to_payload(51) == PAYLOAD_INTERMEDIATE_POS
+
+
+def test_state_before_first_response(stick: FakeStick) -> None:
+    """The state can be written before the receiver has answered."""
+    transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
+    transmitter.connect()
+    cover = EleroCover(transmitter, "hub", "Cover", 1, "roller shutter", ["up"])
+    group = EleroGroupCover(transmitter, "hub", "Group", "g1", [cover], ["up"])
+    for entity in (cover, group):
+        assert entity.state is None
+        assert entity.is_opening is False
+        assert entity.current_cover_position is None
 
 
 async def test_initial_state(

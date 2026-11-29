@@ -333,6 +333,9 @@ class EleroCover(CoverEntity):
         self._reachable = True
         self._attr_extra_state_attributes = {ATTR_CHANNELS: [channel]}
         self._elero_state: str | None = None
+        # CoverEntity has no defaults for these; the state is written before
+        # the first response of the receiver arrives.
+        self._set_unknown()
 
     async def async_added_to_hass(self) -> None:
         """Poll the initial state in the background.
@@ -512,6 +515,11 @@ class EleroGroupCover(CoverEntity):
             **via_device(hub_device_id, serial_number),
         )
         self._attr_extra_state_attributes = {ATTR_CHANNELS: self.channels}
+        self._attr_is_closed = None
+        self._attr_is_opening = False
+        self._attr_is_closing = False
+        self._attr_current_cover_position = None
+        self._attr_current_cover_tilt_position = None
 
     async def async_added_to_hass(self) -> None:
         """Follow the state of the member covers."""
