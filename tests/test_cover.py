@@ -344,11 +344,28 @@ async def test_command_failure_raises(
     assert hass.states.get(LIVING_ROOM).state == CoverState.OPEN
 
 
+async def test_unconfirmed_group_command(
+    hass: HomeAssistant, group_entry: MockConfigEntry, stick: FakeStick
+) -> None:
+    """The real stick does not confirm group telegrams; that is no error."""
+    await _setup(hass, group_entry)
+    stick.confirm_groups = False
+    stick.commands.clear()
+    await hass.services.async_call(
+        COVER_DOMAIN, SERVICE_CLOSE_COVER, {ATTR_ENTITY_ID: GROUP}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert len(stick.commands) == 1
+    assert hass.states.get(LIVING_ROOM).state == CoverState.CLOSING
+    assert hass.states.get(KITCHEN).state == CoverState.CLOSING
+    assert hass.states.get(GROUP).state == CoverState.CLOSING
+
+
 async def test_group_command_failure_raises(
     hass: HomeAssistant, group_entry: MockConfigEntry, stick: FakeStick
 ) -> None:
     await _setup(hass, group_entry)
-    stick.silent = True
+    stick.write_errors = 100
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
             COVER_DOMAIN, SERVICE_CLOSE_COVER, {ATTR_ENTITY_ID: GROUP}, blocking=True

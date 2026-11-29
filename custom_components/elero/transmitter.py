@@ -358,6 +358,10 @@ class EleroTransmitter:
 
         The channels are addressed with one radio telegram using the channel
         bit mask of the protocol, i.e. this is a real Elero group command.
+
+        The stick does not confirm a telegram for several channels, the covers
+        move anyway. A group command is therefore sent once and a missing
+        confirmation is not an error; the states come from the next poll.
         """
         channels = tuple(sorted(set(channels)))
         upper, lower = channels_to_bytes(channels)
@@ -366,6 +370,7 @@ class EleroTransmitter:
             [BYTE_HEADER, BYTE_LENGTH_5, COMMAND_SEND, upper, lower, payload],
             channels,
             RESPONSE_LENGTH_SEND,
+            require_response=len(channels) == 1,
         )
 
     def up(self, channel: int) -> None:
@@ -396,10 +401,14 @@ class EleroTransmitter:
         int_list: list[int],
         channels: tuple[int, ...],
         resp_length: int,
+        *,
+        require_response: bool = True,
     ) -> None:
         """Send a command and dispatch the response, with retries.
 
-        Raises EleroError if the transmitter did not answer.
+        Raises EleroError if the transmitter did not answer. Without
+        require_response, a command the stick sent but did not confirm is
+        neither repeated nor an error.
         """
         int_list = [*int_list, calculate_checksum(*int_list)]
         bytes_data = bytes(int_list)
@@ -437,6 +446,16 @@ class EleroTransmitter:
                 continue
 
             if not ser_resp:
+                if not require_response:
+                    _LOGGER.debug(
+                        "Sent '%s' to transmitter '%s' ch(s) %s, serial command %s, "
+                        "no confirmation (expected for group commands)",
+                        command_text,
+                        self._serial_number,
+                        channels,
+                        bytes_data.hex(),
+                    )
+                    return
                 continue
 
             resp = self._parse_response(ser_resp, channels)

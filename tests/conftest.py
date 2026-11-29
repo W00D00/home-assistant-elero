@@ -85,6 +85,8 @@ class FakeStick:
         self.bad_ports: set[str] = set()
         self.write_errors = 0
         self.silent = False
+        # Real sticks do not confirm a telegram for several channels.
+        self.confirm_groups = True
 
     def respond(self, data: bytes) -> bytes:
         """Return the stick's response to a command frame."""
@@ -105,6 +107,8 @@ class FakeStick:
             self.sent.append((tuple(sorted(channels)), payload))
             for channel in channels:
                 self.status[channel] = PAYLOAD_RESULT[payload]
+            if len(channels) > 1 and not self.confirm_groups:
+                return b""
         elif command != COMMAND_INFO:
             raise AssertionError(f"unexpected command {data.hex()}")
         # The answer reports the state of the lowest addressed channel.

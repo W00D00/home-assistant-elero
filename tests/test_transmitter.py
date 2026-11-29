@@ -104,6 +104,31 @@ def test_group_command_uses_one_telegram(stick: FakeStick) -> None:
     assert all(received for received in calls.values())
 
 
+def test_unconfirmed_group_command_is_sent_once(stick: FakeStick) -> None:
+    stick.confirm_groups = False
+    transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
+    transmitter.connect()
+    received: list[Any] = []
+    transmitter.register_channel(1, received.append)
+    stick.commands.clear()
+
+    transmitter.send([1, 2], PAYLOAD_UP)
+
+    # No retry (it would repeat the radio command) and no error.
+    assert len(stick.commands) == 1
+    assert stick.sent == [((1, 2), PAYLOAD_UP)]
+    assert received == []
+
+
+def test_unconfirmed_single_command_still_fails(stick: FakeStick) -> None:
+    stick.confirm_groups = False
+    transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
+    transmitter.connect()
+    stick.silent = True
+    with pytest.raises(EleroError):
+        transmitter.send([1], PAYLOAD_UP)
+
+
 def test_unregistered_channel_is_ignored(stick: FakeStick) -> None:
     transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
     transmitter.connect()
