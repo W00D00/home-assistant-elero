@@ -378,7 +378,7 @@ async def test_add_cover(
         # Defaults of the form, filled in by the frontend.
         CONF_VENTILATION_POSITION: 25,
         CONF_INTERMEDIATE_POSITION: 75,
-        CONF_TILT_STEP: 300,
+        CONF_TILT_STEP: 20,
     }
     # The entry was reloaded and the new cover exists.
     assert hass.states.get("cover.bathroom") is not None
@@ -661,7 +661,7 @@ async def test_edit_cover_positions(
     )
     assert schema[CONF_VENTILATION_POSITION] == 25
     assert schema[CONF_INTERMEDIATE_POSITION] == 75
-    assert schema[CONF_TILT_STEP] == 300
+    assert schema[CONF_TILT_STEP] == 20
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],

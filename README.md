@@ -152,7 +152,7 @@ services → Elero → ⚙ Configure*). The menu shows:
   position of a roller shutter is just below the top, set it to 90 %. Values set
   here do not change the receiver; the positions themselves are still programmed
   with the remote.
-- *Tilt step time* (default 300 ms): the default length of the
+- *Tilt step time* (default 20 ms): the default length of the
   [tilt step](#tilt-step-turning-the-slats-a-little) of this cover.
 
 **Change cover** first asks which cover (listed as *channel: name*), then lets you
@@ -334,19 +334,27 @@ target:
   entity_id: cover.dining_room
 data:
   direction: up       # or down
-  duration: 300       # optional, milliseconds
+  duration: 20        # optional, milliseconds
 ```
 
 - *direction*: `up` or `down`.
 - *duration* (optional, 0–10000 ms): the time between UP/DOWN and STOP. Without
   it, the *Tilt step time* of the cover is used (*Configure → Change cover*,
-  default 300 ms).
+  default 20 ms).
 
 The STOP is sent once the stick has confirmed UP or DOWN, plus the duration, and
 it goes before any status query waiting for the serial line. The radio round
 trip therefore adds to the movement: even with a duration of 0 the cover moves a
-little. Try a few values to find the step you like; it depends on the motor. The
-action also works for an Elero group (all its covers step together) and for any
+little. The round trip varies from about 0.15 to 1 second per telegram, so the
+steps are not all exactly the same size. Try a few values to find the step you
+like; it depends on the motor. Measured on an elero RolTop JA Soft venetian
+blind: 0 ms barely moves the slats, 20 ms turns them a little, 150 ms noticeably
+and 300 ms opens them a lot.
+
+The step is not exactly the same as a short press on the remote: the remote
+sends a different radio telegram that the stick cannot send. Sending "button
+released" after UP (as for lights) does not work either; the tested motor then
+runs on to the top. The action also works for an Elero group (all its covers step together) and for any
 cover type, e.g. to move a roller shutter a few centimetres.
 
 Tip: to get buttons on a dashboard, create two scripts (one `up`, one `down`) or

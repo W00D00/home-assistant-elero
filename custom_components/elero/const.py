@@ -66,7 +66,7 @@ MAX_PROGRAMMED_POSITION = 99
 # Tilt step (slat step): milliseconds between UP or DOWN and the STOP that
 # follows it. The STOP is sent once the stick confirmed UP or DOWN, so the
 # real movement is a bit longer.
-DEFAULT_TILT_STEP = 300
+DEFAULT_TILT_STEP = 20
 MIN_TILT_STEP = 0
 MAX_TILT_STEP = 10000
 

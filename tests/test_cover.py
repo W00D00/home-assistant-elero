@@ -615,14 +615,14 @@ async def test_tilt_step_duration(
         )
         sleep.assert_awaited_once_with(0.75)
         sleep.reset_mock()
-        # Without a duration, the default of 300 ms is used.
+        # Without a duration, the default of 20 ms is used.
         await hass.services.async_call(
             DOMAIN,
             "tilt_step",
             {ATTR_ENTITY_ID: LIVING_ROOM, "direction": "up"},
             blocking=True,
         )
-        sleep.assert_awaited_once_with(0.3)
+        sleep.assert_awaited_once_with(0.02)
     assert stick.sent == [
         ((1,), PAYLOAD_DOWN),
         ((1,), PAYLOAD_STOP),
