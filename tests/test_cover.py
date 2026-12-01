@@ -340,7 +340,8 @@ async def test_command_failure_raises(
     # The next successful poll makes the cover available again.
     stick.silent = False
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5))
-    await hass.async_block_till_done()
+    # The poll runs as a background task; wait for it like the other tests do.
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get(LIVING_ROOM).state == CoverState.OPEN
 
 
