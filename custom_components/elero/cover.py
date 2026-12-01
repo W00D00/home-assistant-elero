@@ -87,8 +87,10 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# All covers share one serial line; the transmitter serialises access anyway.
-PARALLEL_UPDATES = 1
+# All covers share one serial line, which the transmitter hands over by
+# priority (commands before status queries). Home Assistant's own queue would
+# put a command behind every waiting status query, so it is turned off.
+PARALLEL_UPDATES = 0
 
 # While a receiver moves, it is polled this often instead of every scan
 # interval, so the end position shows up within seconds.
