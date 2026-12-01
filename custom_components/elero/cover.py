@@ -624,6 +624,11 @@ class EleroCover(_EleroCommands):
             if not self._transmitter.learned_channels:
                 # The check at connect failed, e.g. the stick was busy.
                 self._transmitter.check()
+            if self.channel not in self._transmitter.learned_channels:
+                # Not taught to the stick (see the repair issue): a query
+                # would only block the serial line until it times out.
+                self._notify_state()
+                return
             self._transmitter.info(self.channel)
         except EleroError as err:
             if self._reachable:

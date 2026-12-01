@@ -239,6 +239,10 @@
     "yaml_import_incomplete": {
       "title": "La configuration YAML d'Elero n'a pas pu être entièrement importée",
       "description": "Certaines parties de votre configuration YAML d'Elero n'ont pas pu être importées dans l'interface :\n\n{problems}\n\nCorrigez le problème (par exemple branchez la clé) et redémarrez Home Assistant, ou ajoutez les émetteurs et volets manquants dans l'interface. Ne supprimez pas encore la configuration YAML."
+    },
+    "channels_not_taught": {
+      "title": "Canaux Elero non appris par la clé {transmitter}",
+      "description": "Ces volets ou lumières sont configurés, mais leur canal n'est pas appris par la clé émettrice Elero {transmitter} (nom : canal) :\n\n{channels}\n\nIls sont indisponibles et ne sont pas interrogés, pour ne pas ralentir les autres volets. Cela arrive quand un canal n'a jamais été appris ou que la clé l'a perdu (par exemple après une coupure de courant).\n\nPour corriger, apprenez de nouveau le récepteur sur le canal de la clé (voir la notice d'utilisation Centero), ou supprimez le volet ou la lumière dans Paramètres → Appareils et services → Elero → Configurer. La clé est vérifiée toutes les heures : ce message disparaît tout seul, sans redémarrage, dès que tous les canaux sont appris."
     }
   },
   "entity": {

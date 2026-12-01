@@ -239,6 +239,10 @@
     "yaml_import_incomplete": {
       "title": "Elero YAML configuration could not be fully imported",
       "description": "Parts of your Elero YAML configuration could not be imported into the UI:\n\n{problems}\n\nFix the problem (for example plug in the stick) and restart Home Assistant, or add the missing transmitters and covers in the UI. Do not remove the YAML configuration yet."
+    },
+    "channels_not_taught": {
+      "title": "Elero channels not taught to the stick {transmitter}",
+      "description": "These covers or lights are configured, but their channel is not taught to the Elero transmitter stick {transmitter} (name: channel):\n\n{channels}\n\nThey are unavailable and are not polled, so they do not slow down the other covers. This happens when a channel was never taught, or the stick lost it (for example after a power cut).\n\nTo fix it, teach the receiver to the channel of the stick again (see the Centero operating instructions), or remove the cover or light under Settings → Devices & services → Elero → Configure. The stick is checked every hour, so this message disappears by itself, without a restart, once all channels are taught."
     }
   },
   "entity": {

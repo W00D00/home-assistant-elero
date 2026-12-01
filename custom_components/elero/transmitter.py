@@ -377,7 +377,8 @@ class EleroTransmitter:
         """
         self._callbacks[channel] = callback
         if channel not in self._learned_channels:
-            _LOGGER.warning(
+            # The integration reports it as a repair issue, see __init__.py.
+            _LOGGER.debug(
                 "The channel %s is not taught to the transmitter '%s'",
                 channel,
                 self._serial_number,
@@ -395,13 +396,18 @@ class EleroTransmitter:
 
     # Commands -----------------------------------------------------------
 
-    def check(self) -> None:
-        """Read the learned channels ("Easy Check")."""
+    def check(self, priority: int = PRIORITY_COMMAND) -> None:
+        """Read the learned channels ("Easy Check").
+
+        Only the stick is asked, not the receivers. The periodic re-check of
+        the integration uses PRIORITY_INFO, so it waits behind commands.
+        """
         self._process_command(
             COMMAND_CHECK_TEXT,
             [BYTE_HEADER, BYTE_LENGTH_2, COMMAND_CHECK],
             (),
             RESPONSE_LENGTH_CHECK,
+            priority=priority,
         )
 
     def info(self, channel: int) -> None:

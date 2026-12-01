@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
@@ -12,7 +13,7 @@ from homeassistant.components.cover import DOMAIN as COVER_DOMAIN
 from homeassistant.config import config_per_platform
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import (
     config_validation as cv,
@@ -20,6 +21,7 @@ from homeassistant.helpers import (
     entity_registry as er,
     issue_registry as ir,
 )
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
@@ -61,15 +63,22 @@ from .const import (
     receiver_device_info,
 )
 from .transmitter import (
+    PRIORITY_INFO,
     EleroError,
     EleroRemoteTransmitter,
     EleroTransmitter,
     discover_sticks,
 )
 
-__version__ = "4.7.0"
+__version__ = "4.8.0"
 
 _LOGGER = logging.getLogger(__name__)
+
+# How often the channels taught to the stick are read again, so a channel
+# that was lost (e.g. after a power cut) or taught again is noticed without
+# a restart.
+CHANNEL_CHECK_INTERVAL = timedelta(hours=1)
+ISSUE_CHANNELS_NOT_TAUGHT = "channels_not_taught"
 
 PLATFORMS = [Platform.COVER, Platform.LIGHT, Platform.SENSOR]
 
@@ -117,6 +126,8 @@ class EleroRuntimeData:
     transmitter: EleroTransmitter
     # Cover entities by channel, used by group entities.
     covers: dict[int, Any] = field(default_factory=dict)
+    # Configured channels missing on the stick at the last check.
+    untaught_channels: frozenset[int] = frozenset()
 
 
 type EleroConfigEntry = ConfigEntry[EleroRuntimeData]
@@ -449,7 +460,118 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
         await hass.async_add_executor_job(transmitter.close_serial)
         raise
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    async_update_untaught_channels(hass, entry)
+    _async_start_channel_check(hass, entry)
     return True
+
+
+def untaught_issue_id(entry: EleroConfigEntry) -> str:
+    """Return the ID of the repair issue about untaught channels."""
+    return f"{ISSUE_CHANNELS_NOT_TAUGHT}_{entry.entry_id}"
+
+
+def _configured_channels(entry: EleroConfigEntry) -> dict[int, str]:
+    """Return the names of the configured covers and lights by channel."""
+    channels = {
+        cover[CONF_CHANNEL]: cover[CONF_NAME]
+        for cover in entry.options.get(CONF_COVERS, [])
+    }
+    channels.update(
+        {
+            light[CONF_CHANNEL]: light[CONF_NAME]
+            for light in entry.options.get(CONF_LIGHTS, [])
+        }
+    )
+    return channels
+
+
+@callback
+def async_update_untaught_channels(
+    hass: HomeAssistant, entry: EleroConfigEntry
+) -> None:
+    """Raise or clear the repair issue about channels missing on the stick.
+
+    A configured cover or light whose channel is not taught to the stick
+    never answers: it stays unavailable and is not polled (a query would
+    only block the serial line until it times out). The comparison uses the
+    channels read at the last "Easy Check".
+    """
+    runtime = entry.runtime_data
+    serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
+    learned = runtime.transmitter.learned_channels
+    configured = _configured_channels(entry)
+    missing = frozenset(channel for channel in configured if channel not in learned)
+    previous = runtime.untaught_channels
+    runtime.untaught_channels = missing
+
+    if missing != previous:
+        for channel in sorted(missing - previous):
+            _LOGGER.warning(
+                "The channel %s of '%s' is not taught to the transmitter '%s', "
+                "it is not polled until it is taught again",
+                channel,
+                configured[channel],
+                serial_number,
+            )
+        for channel in sorted(previous - missing):
+            if channel in configured:
+                _LOGGER.info(
+                    "The channel %s of '%s' is taught to the transmitter '%s' again",
+                    channel,
+                    configured[channel],
+                    serial_number,
+                )
+
+    if not missing:
+        ir.async_delete_issue(hass, DOMAIN, untaught_issue_id(entry))
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        untaught_issue_id(entry),
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_CHANNELS_NOT_TAUGHT,
+        translation_placeholders={
+            "transmitter": serial_number,
+            "channels": "\n".join(
+                f"- {configured[channel]}: {channel}" for channel in sorted(missing)
+            ),
+        },
+    )
+
+
+@callback
+def _async_start_channel_check(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
+    """Read the taught channels of the stick again from time to time."""
+    transmitter = entry.runtime_data.transmitter
+    running = False
+
+    async def _async_check(_now: datetime) -> None:
+        nonlocal running
+        if running:
+            return
+        running = True
+        try:
+            await hass.async_add_executor_job(transmitter.check, PRIORITY_INFO)
+        except EleroError as err:
+            # Keep the last known channels; the polls report the stick's state.
+            _LOGGER.debug("Could not read the taught channels: %s", err)
+        else:
+            async_update_untaught_channels(hass, entry)
+        finally:
+            running = False
+
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass,
+            _async_check,
+            CHANNEL_CHECK_INTERVAL,
+            name=f"Elero transmitter {entry.title} channel check",
+            cancel_on_shutdown=True,
+        )
+    )
 
 
 def _configured_receivers(entry: EleroConfigEntry) -> dict[str, tuple[str, str]]:
@@ -553,6 +675,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> bo
     if unloaded:
         await hass.async_add_executor_job(entry.runtime_data.transmitter.close_serial)
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
+    """Remove the repair issue of a deleted transmitter."""
+    ir.async_delete_issue(hass, DOMAIN, untaught_issue_id(entry))
 
 
 async def async_remove_config_entry_device(
