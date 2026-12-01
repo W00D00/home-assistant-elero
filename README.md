@@ -398,7 +398,8 @@ The cover also has the attributes `channels` (its channel, a list for groups)
 and `elero_state` (the raw Elero state).
 
 A cover is **unavailable** when the stick is not connected, when its channel is not
-taught to the stick, or when the receiver did not answer the last poll or command
+taught to the stick (see
+[Channels not taught to the stick](#channels-not-taught-to-the-stick)), or when the receiver did not answer the last poll or command
 (three attempts, two seconds each). It becomes available again at the next
 successful poll. Blocked, overheated and timeout answers are also written to the
 log as errors.
@@ -466,6 +467,32 @@ For a closer look, enable debug logging (*Settings → Devices & services → El
 ⋮ → Enable debug logging*): every telegram is logged with the command, the raw
 bytes, the answer and the attempt number.
 
+### Channels not taught to the stick
+
+Every cover and light uses a channel of the stick, and the receiver must be taught
+to that channel. If a configured channel is missing on the stick, the receiver
+never answers. Before 4.8.0 the integration kept asking it anyway; every
+unanswered query could hold up the serial line, so the other covers
+could react slowly. This happens when a channel was never taught, or when the stick
+lost it, for example after a power cut.
+
+What the integration does:
+
+- When the transmitter is set up, it reads the taught channels of the stick
+  (*Easy Check*) and compares them with the configured covers and lights.
+- A cover or light whose channel is missing is **unavailable** and is **not
+  polled**, so it does not slow down the others.
+- A repair notice **Elero channels not taught to the stick** lists the missing
+  ones by name and channel, and a warning is written to the log.
+- The stick is checked again **every hour**. If you teach the channel again, the
+  notice disappears and the cover or light becomes available at the next poll,
+  without a restart. If the stick loses a channel later, the notice appears then.
+
+To fix it, teach the receiver to the channel again (see the *Centero Operation
+instruction* on [Elero's downloads page](https://www.elero.com/en/downloads-service/downloads/)),
+or remove the cover or light under *Configure* if you no longer use it. Nothing
+needs to be set up for this check.
+
 ### Repair notices
 
 The integration may create these notices under *Settings → System → Repairs*:
@@ -476,6 +503,10 @@ The integration may create these notices under *Settings → System → Repairs*
 - **Elero YAML configuration could not be fully imported**: lists the
   transmitters and covers that could not be imported. See
   [Migration from version 3.x](#migration-from-version-3x-yaml).
+- **Elero channels not taught to the stick**: configured covers or lights whose
+  channel is missing on the stick. It disappears by itself once they are taught
+  again or removed. See
+  [Channels not taught to the stick](#channels-not-taught-to-the-stick).
 
 ## Lights (experimental)
 
@@ -747,3 +778,7 @@ Thanks to everyone who has contributed to this integration:
   the source of the fast polling while a cover moves, of one polling cycle per
   transmitter, of the command priority and of the French translation
 - [BayerSe](https://github.com/BayerSe): longer polling interval
+- Aleardo, pazzotranquillo and smhswiss (users of the
+  [Home Assistant community forum](https://community.home-assistant.io/t/elero-usb-transmitter-to-control-elero-and-weinor-products/52740)):
+  their reports led to the warning about channels not taught to the stick
+  (version 4.8.0)

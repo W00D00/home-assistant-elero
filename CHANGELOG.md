@@ -2,6 +2,7 @@
 
 Notable changes of each version. Newer versions are on top.
 
+* 4.8.0 - December 1, 2026 - Covers and lights whose channel is not taught to the stick are no longer polled (an unanswered query could hold up the serial line and slow down the other covers); a repair notice lists them, and the stick is checked again every hour, so the notice clears and the cover returns without a restart once the channel is taught again (reported on the [Home Assistant forum](https://community.home-assistant.io/t/elero-usb-transmitter-to-control-elero-and-weinor-products/52740/161) by Aleardo, pazzotranquillo and smhswiss)
 * 4.7.1 - December 1, 2026 - Complete Hungarian translation (setup, *Configure* menu, repair notices and the *Tilt step* action; before only the state sensor was translated); no functional changes
 * 4.7.0 - December 1, 2026 - Ventilation and intermediate position (%) adjustable per cover (*Configure* → *Change cover*, defaults 25 and 75 as before), used for the shown position and the position slider; new action *Tilt step* (`elero.tilt_step`): UP or DOWN, then STOP after a short, adjustable time, to turn the slats of a venetian blind a little like a short press on the remote
 * 4.6.0 - December 1, 2026 - Experimental lights: Elero switching and dimming receivers can be added as light entities (*Configure* → *Add light*), turn on = UP + button released, turn off = STOP, dimming effects for dimmers; covers are unchanged (based on the light branch of [matrixx567](https://github.com/matrixx567)'s fork, not yet tested with real hardware)

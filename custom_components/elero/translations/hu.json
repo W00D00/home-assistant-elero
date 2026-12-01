@@ -239,6 +239,10 @@
     "yaml_import_incomplete": {
       "title": "Az Elero YAML konfiguráció nem importálható teljesen",
       "description": "Az Elero YAML konfiguráció egyes részeit nem sikerült a felhasználói felületre importálni:\n\n{problems}\n\nJavítsd a hibát (például dugd be a sticket), és indítsd újra a Home Assistantot, vagy add hozzá a hiányzó adókat és redőnyöket a felhasználói felületen. A YAML konfigurációt még ne töröld."
+    },
+    "channels_not_taught": {
+      "title": "Az Elero adó stickre ({transmitter}) nem betanított csatornák",
+      "description": "Ezek a redőnyök vagy lámpák be vannak állítva, de a csatornájuk nincs betanítva a(z) {transmitter} Elero adó stickre (név: csatorna):\n\n{channels}\n\nEzek nem elérhetők, és a lekérdezésük szünetel, hogy ne lassítsák a többi redőnyt. Ez akkor fordul elő, ha a csatornát sosem tanították be, vagy a stick elvesztette (például áramszünet után).\n\nA javításhoz tanítsd be újra a vevőt a stick csatornájára (lásd a Centero kezelési útmutatót), vagy töröld a redőnyt vagy lámpát a Beállítások → Eszközök és szolgáltatások → Elero → Konfigurálás menüben. A sticket óránként ellenőrizzük, így ez az üzenet újraindítás nélkül magától eltűnik, ha minden csatorna be van tanítva."
     }
   },
   "entity": {

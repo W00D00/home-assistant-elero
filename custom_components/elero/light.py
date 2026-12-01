@@ -202,6 +202,10 @@ class EleroLight(LightEntity):
 
     def update(self) -> None:
         """Poll the state of the receiver."""
+        if self.channel not in self._transmitter.learned_channels:
+            # Not taught to the stick (see the repair issue): a query would
+            # only block the serial line until it times out.
+            return
         try:
             self._transmitter.info(self.channel)
         except EleroError as err:

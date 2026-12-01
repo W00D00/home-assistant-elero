@@ -239,6 +239,10 @@
     "yaml_import_incomplete": {
       "title": "Elero-YAML-Konfiguration konnte nicht vollständig übernommen werden",
       "description": "Teile deiner Elero-YAML-Konfiguration konnten nicht in die UI übernommen werden:\n\n{problems}\n\nBehebe das Problem (z. B. Stick anstecken) und starte Home Assistant neu, oder lege die fehlenden Sender und Rollläden in der UI an. Entferne die YAML-Konfiguration noch nicht."
+    },
+    "channels_not_taught": {
+      "title": "Elero-Kanäle nicht am Stick {transmitter} eingelernt",
+      "description": "Diese Rollläden oder Lichter sind eingerichtet, aber ihr Kanal ist nicht am Elero-Transmitter-Stick {transmitter} eingelernt (Name: Kanal):\n\n{channels}\n\nSie sind nicht verfügbar und werden nicht abgefragt, damit sie die anderen Rollläden nicht ausbremsen. Das passiert, wenn ein Kanal nie eingelernt wurde oder der Stick ihn verloren hat (z. B. nach einem Stromausfall).\n\nLerne den Empfänger wieder auf den Kanal des Sticks ein (siehe Centero-Bedienungsanleitung) oder entferne den Rollladen bzw. das Licht unter Einstellungen → Geräte & Dienste → Elero → Konfigurieren. Der Stick wird stündlich geprüft, die Meldung verschwindet also ohne Neustart von selbst, sobald alle Kanäle eingelernt sind."
     }
   },
   "entity": {
