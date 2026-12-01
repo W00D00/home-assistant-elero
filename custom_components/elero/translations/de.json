@@ -217,7 +217,7 @@
         "up": "Auf",
         "down": "Ab",
         "stop": "Stopp",
-        "set_position": "Position setzen (0 ab, 25 Lüftung, 75 Zwischenposition, 100 auf)",
+        "set_position": "Position setzen (0 ab, Lüftung, Zwischenposition, 100 auf)",
         "open_tilt": "Lamellen öffnen (Zwischenposition)",
         "close_tilt": "Lamellen schließen (Lüftungsposition)",
         "stop_tilt": "Lamellen stoppen",

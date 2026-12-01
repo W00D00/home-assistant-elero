@@ -217,7 +217,7 @@
         "up": "Monter",
         "down": "Descendre",
         "stop": "Arrêter",
-        "set_position": "Définir la position (0 bas, 25 aération, 75 intermédiaire, 100 haut)",
+        "set_position": "Définir la position (0 bas, aération, intermédiaire, 100 haut)",
         "open_tilt": "Ouvrir l'inclinaison (position intermédiaire)",
         "close_tilt": "Fermer l'inclinaison (position d'aération)",
         "stop_tilt": "Arrêter l'inclinaison",

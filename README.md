@@ -151,7 +151,10 @@ services → Elero → ⚙ Configure*). The menu shows:
   [Controlling a cover](#controlling-a-cover). Example: if the ventilation
   position of a roller shutter is just below the top, set it to 90 %. Values set
   here do not change the receiver; the positions themselves are still programmed
-  with the remote.
+  with the remote. Note: some motors (e.g. the tested elero RolTop JA Soft) report
+  "stopped in an undefined position" instead of "ventilation position" after the
+  ventilation command; Home Assistant then shows 50 %, as the receiver gives no
+  hint where it is.
 - *Tilt step time* (default 20 ms): the default length of the
   [tilt step](#tilt-step-turning-the-slats-a-little) of this cover.
 

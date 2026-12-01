@@ -217,7 +217,7 @@
         "up": "Up",
         "down": "Down",
         "stop": "Stop",
-        "set_position": "Set position (0 down, 25 ventilation, 75 intermediate, 100 up)",
+        "set_position": "Set position (0 down, ventilation, intermediate, 100 up)",
         "open_tilt": "Open tilt (intermediate position)",
         "close_tilt": "Close tilt (ventilation position)",
         "stop_tilt": "Stop tilt",
