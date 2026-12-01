@@ -6,9 +6,11 @@ executor when called from Home Assistant's event loop.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 import contextlib
 from dataclasses import dataclass
+import heapq
+import itertools
 import logging
 import os
 import threading
@@ -113,6 +115,13 @@ ResponseCallback = Callable[[dict[str, Any]], None]
 ATTEMPTS = 3
 
 
+# Priorities of the serial line, higher first. A STOP beats every other
+# command, any command beats the status queries.
+PRIORITY_STOP = 30
+PRIORITY_COMMAND = 20
+PRIORITY_INFO = 0
+
+
 class EleroError(Exception):
     """Raised when the transmitter cannot be reached."""
 
@@ -178,6 +187,48 @@ def list_serial_ports() -> list[DiscoveredStick]:
     return sticks + others
 
 
+class PriorityLock:
+    """A lock that is handed over by priority instead of arrival order.
+
+    When the lock is released, the waiter with the highest priority gets it;
+    waiters with the same priority get it in arrival order. So a command that
+    arrives while several status queries wait for the serial line is the next
+    one on the line.
+    """
+
+    def __init__(self) -> None:
+        """Initialize a free lock."""
+        self._cond = threading.Condition()
+        self._held = False
+        self._waiters: list[tuple[int, int]] = []
+        self._counter = itertools.count()
+
+    def acquire(self, priority: int) -> None:
+        """Wait until the lock is free and no more urgent waiter is left."""
+        with self._cond:
+            ticket = (-priority, next(self._counter))
+            heapq.heappush(self._waiters, ticket)
+            while self._held or self._waiters[0] != ticket:
+                self._cond.wait()
+            heapq.heappop(self._waiters)
+            self._held = True
+
+    def release(self) -> None:
+        """Release the lock and wake up the waiters."""
+        with self._cond:
+            self._held = False
+            self._cond.notify_all()
+
+    @contextlib.contextmanager
+    def hold(self, priority: int) -> Iterator[None]:
+        """Hold the lock with the given priority."""
+        self.acquire(priority)
+        try:
+            yield
+        finally:
+            self.release()
+
+
 def channels_to_bytes(channels: Iterable[int]) -> tuple[int, int]:
     """Return the (upper, lower) channel bit mask bytes for the given channels."""
     mask = 0
@@ -218,7 +269,12 @@ class EleroTransmitter:
         self._bytesize = bytesize
         self._parity = parity
         self._stopbits = stopbits
-        self._lock = threading.Lock()
+        # Serialises the access to the stick: commands first, see PriorityLock.
+        self._lock = PriorityLock()
+        # Guards _pending_info, the channels with a status query that still
+        # waits for the serial line.
+        self._pending_lock = threading.Lock()
+        self._pending_info: set[int] = set()
         self._serial: serial.SerialBase | None = None
         self._learned_channels: set[int] = set()
         self._callbacks: dict[int, ResponseCallback] = {}
@@ -305,7 +361,7 @@ class EleroTransmitter:
         Commands that are still queued afterwards fail instead of reopening
         the port.
         """
-        with self._lock:
+        with self._lock.hold(PRIORITY_STOP):
             self._closed = True
             self._close_handle()
 
@@ -344,14 +400,37 @@ class EleroTransmitter:
         )
 
     def info(self, channel: int) -> None:
-        """Request the state of a single channel ("Easy Info")."""
+        """Request the state of a single channel ("Easy Info").
+
+        Status queries wait behind commands. If a query of the same channel
+        is already waiting for the serial line, this one is dropped: the
+        waiting query brings the same, fresh state.
+        """
         upper, lower = channels_to_bytes([channel])
+        with self._pending_lock:
+            if channel in self._pending_info:
+                _LOGGER.debug(
+                    "Skipped '%s' to transmitter '%s' ch %s, "
+                    "the same query is already waiting",
+                    COMMAND_INFO_TEXT,
+                    self._serial_number,
+                    channel,
+                )
+                return
+            self._pending_info.add(channel)
         self._process_command(
             COMMAND_INFO_TEXT,
             [BYTE_HEADER, BYTE_LENGTH_4, COMMAND_INFO, upper, lower],
             (channel,),
             RESPONSE_LENGTH_INFO,
+            priority=PRIORITY_INFO,
+            on_start=lambda: self._info_started(channel),
         )
+
+    def _info_started(self, channel: int) -> None:
+        """Mark the query of a channel as no longer waiting."""
+        with self._pending_lock:
+            self._pending_info.discard(channel)
 
     def send(self, channels: Iterable[int], payload: int) -> None:
         """Send a command to one or more channels at once ("Easy Send").
@@ -371,6 +450,7 @@ class EleroTransmitter:
             channels,
             RESPONSE_LENGTH_SEND,
             require_response=len(channels) == 1,
+            priority=PRIORITY_STOP if payload == PAYLOAD_STOP else PRIORITY_COMMAND,
         )
 
     def up(self, channel: int) -> None:
@@ -403,19 +483,55 @@ class EleroTransmitter:
         resp_length: int,
         *,
         require_response: bool = True,
+        priority: int = PRIORITY_COMMAND,
+        on_start: Callable[[], None] | None = None,
     ) -> None:
         """Send a command and dispatch the response, with retries.
 
         Raises EleroError if the transmitter did not answer. Without
         require_response, a command the stick sent but did not confirm is
         neither repeated nor an error.
+
+        The serial line is taken with the given priority for each attempt
+        separately, so a more urgent command can go between two attempts.
+        on_start is called once the line is taken for the first time.
         """
         int_list = [*int_list, calculate_checksum(*int_list)]
         bytes_data = bytes(int_list)
 
+        try:
+            self._send_with_retries(
+                command_text,
+                bytes_data,
+                channels,
+                resp_length,
+                require_response=require_response,
+                priority=priority,
+                on_start=on_start,
+            )
+        finally:
+            if on_start is not None:
+                # Also when the line was never taken, e.g. closed stick.
+                on_start()
+
+    def _send_with_retries(
+        self,
+        command_text: str,
+        bytes_data: bytes,
+        channels: tuple[int, ...],
+        resp_length: int,
+        *,
+        require_response: bool,
+        priority: int,
+        on_start: Callable[[], None] | None,
+    ) -> None:
+        """Run the attempts of _process_command."""
         for attempt in range(1, ATTEMPTS + 1):
             try:
-                with self._lock:
+                with self._lock.hold(priority):
+                    if on_start is not None:
+                        on_start()
+                        on_start = None
                     if self._closed:
                         raise EleroError(
                             f"The transmitter '{self._serial_number}' is closed"

@@ -198,7 +198,33 @@ moving, e.g. because it was started with a remote. Fast polling stops when the
 cover reports a stop position, or after 60 fast polls (2 minutes). Nothing needs
 to be set up for this.
 
-### 6. Change the connection (Reconfigure)
+### 6. Commands before status queries
+
+All covers of a transmitter share one serial line to the stick, and the stick
+handles one telegram at a time. While a poll cycle runs, or several covers are
+followed by fast polling, a few status queries can wait for the line at the same
+time. A command from Home Assistant (open, close, stop, positions) does not queue
+up behind them: it is the next telegram on the line.
+
+How it works:
+
+- **Commands first.** When the line becomes free, it goes to the most urgent
+  waiting telegram: a **stop** first, then any other command, then the status
+  queries. Telegrams of the same kind go in the order they arrived. So a command
+  waits at most for the one telegram that is on the line already (normally a few
+  tenths of a second, at most the 2 second answer timeout of the stick).
+- **Retries make room.** If a receiver does not answer, its query is repeated up to
+  three times. A command that arrives in the meantime goes between two attempts.
+- **No duplicate queries.** If a query of a cover is still waiting for the line
+  and another one for the same cover comes in (e.g. a fast poll and the normal
+  poll cycle), the second one is dropped, because the waiting one brings the same,
+  fresh state. This saves radio telegrams.
+
+Nothing needs to be set up for this. With debug logging (*Settings → Devices &
+services → Elero → ⋮ → Enable debug logging*), a dropped duplicate query is logged
+as `Skipped 'Info' ... the same query is already waiting`.
+
+### 7. Change the connection (Reconfigure)
 
 If the stick moves to another port or the ser2net server gets another address,
 open the three-dot menu (⋮) of the transmitter entry and choose **Reconfigure**.
@@ -210,7 +236,7 @@ A local stick is also found again automatically: if its configured port does not
 exist any more at startup, the integration looks for a stick with the same serial
 number on the other ports.
 
-### 7. Remove the integration or a device
+### 8. Remove the integration or a device
 
 Deleting the transmitter entry removes all its covers, groups and sensors.
 A single cover or group is removed with *Configure → Remove covers / Remove Elero
@@ -585,5 +611,5 @@ Thanks to everyone who has contributed to this integration:
 - [markoberholzer-es](https://github.com/markoberholzer-es) (Mark Oberholzer):
   [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async),
   the source of the fast polling while a cover moves, of one polling cycle per
-  transmitter and of the French translation
+  transmitter, of the command priority and of the French translation
 - [BayerSe](https://github.com/BayerSe): longer polling interval
