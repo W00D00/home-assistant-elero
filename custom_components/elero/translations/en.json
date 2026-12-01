@@ -229,6 +229,12 @@
         "up": "Up",
         "down": "Down"
       }
+    },
+    "method": {
+      "options": {
+        "stop": "Stop",
+        "release": "Button released"
+      }
     }
   },
   "issues": {
@@ -287,6 +293,10 @@
         "direction": {
           "name": "Direction",
           "description": "Up or down."
+        },
+        "method": {
+          "name": "Method",
+          "description": "stop: UP/DOWN, then STOP. release: UP/DOWN, then \"button released\", like a short press on a hand-held remote (experimental)."
         },
         "duration": {
           "name": "Duration",

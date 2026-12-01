@@ -478,13 +478,17 @@ class EleroTransmitter:
         """Move the cover into the ventilation/tilting position."""
         self.send([channel], PAYLOAD_VENTILATION_POS_TILTING)
 
-    def button_released(self, channel: int) -> None:
-        """Release the button after UP or DOWN (used by lights only).
+    def button_released(self, channel: int | Iterable[int]) -> None:
+        """Release the button after UP or DOWN (a short button press).
 
-        A missing confirmation is not an error and the command is not
-        repeated: the receiver state comes from the answer to UP or DOWN.
+        Used by lights and by the tilt step of covers. A missing
+        confirmation is not an error and the command is not repeated: the
+        receiver state comes from the answer to UP or DOWN.
         """
-        upper, lower = channels_to_bytes([channel])
+        channels = (
+            (channel,) if isinstance(channel, int) else tuple(sorted(set(channel)))
+        )
+        upper, lower = channels_to_bytes(channels)
         self._process_command(
             PAYLOAD_TEXT[PAYLOAD_BUTTON_RELEASED],
             [
@@ -495,7 +499,7 @@ class EleroTransmitter:
                 lower,
                 PAYLOAD_BUTTON_RELEASED,
             ],
-            (channel,),
+            channels,
             RESPONSE_LENGTH_SEND,
             require_response=False,
         )

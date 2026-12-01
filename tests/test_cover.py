@@ -60,6 +60,7 @@ from custom_components.elero.cover import (
     tilt_to_payload,
 )
 from custom_components.elero.transmitter import (
+    PAYLOAD_BUTTON_RELEASED,
     PAYLOAD_DOWN,
     PAYLOAD_INTERMEDIATE_POS,
     PAYLOAD_STOP,
@@ -651,7 +652,12 @@ async def test_tilt_step_group(hass: HomeAssistant, stick: FakeStick) -> None:
 
 @pytest.mark.parametrize(
     "data",
-    [{"direction": "left"}, {"direction": "up", "duration": 10001}, {}],
+    [
+        {"direction": "left"},
+        {"direction": "up", "duration": 10001},
+        {"direction": "up", "method": "hold"},
+        {},
+    ],
 )
 async def test_tilt_step_invalid(
     hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick, data: dict
@@ -663,3 +669,34 @@ async def test_tilt_step_invalid(
             DOMAIN, "tilt_step", {ATTR_ENTITY_ID: LIVING_ROOM, **data}, blocking=True
         )
     assert stick.sent == []
+
+
+async def test_tilt_step_release(hass: HomeAssistant, stick: FakeStick) -> None:
+    """The release method ends the step with "button released", no STOP."""
+    await _setup(hass, elero_entry([_custom_cover()]))
+    stick.sent.clear()
+    with patch("custom_components.elero.cover.asyncio.sleep"):
+        await hass.services.async_call(
+            DOMAIN,
+            "tilt_step",
+            {ATTR_ENTITY_ID: LIVING_ROOM, "direction": "up", "method": "release"},
+            blocking=True,
+        )
+    assert stick.sent == [((1,), PAYLOAD_UP), ((1,), PAYLOAD_BUTTON_RELEASED)]
+
+
+async def test_tilt_step_release_group(hass: HomeAssistant, stick: FakeStick) -> None:
+    entry = elero_entry(
+        [cover_options(1, "Living room"), cover_options(2, "Kitchen")],
+        [group_options(GROUP_ID, "Ground floor", [1, 2], ["up", "down", "stop"])],
+    )
+    await _setup(hass, entry)
+    stick.sent.clear()
+    with patch("custom_components.elero.cover.asyncio.sleep"):
+        await hass.services.async_call(
+            DOMAIN,
+            "tilt_step",
+            {ATTR_ENTITY_ID: GROUP, "direction": "down", "method": "release"},
+            blocking=True,
+        )
+    assert stick.sent == [((1, 2), PAYLOAD_DOWN), ((1, 2), PAYLOAD_BUTTON_RELEASED)]

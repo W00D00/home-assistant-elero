@@ -12,6 +12,15 @@ tilt_step:
           options:
             - up
             - down
+    method:
+      required: false
+      default: stop
+      selector:
+        select:
+          translation_key: method
+          options:
+            - stop
+            - release
     duration:
       required: false
       selector:

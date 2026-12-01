@@ -229,6 +229,12 @@
         "up": "Haut",
         "down": "Bas"
       }
+    },
+    "method": {
+      "options": {
+        "stop": "Stop",
+        "release": "Bouton relâché"
+      }
     }
   },
   "issues": {
@@ -287,6 +293,10 @@
         "direction": {
           "name": "Direction",
           "description": "Vers le haut ou vers le bas."
+        },
+        "method": {
+          "name": "Méthode",
+          "description": "stop : MONTÉE/DESCENTE, puis STOP. release : MONTÉE/DESCENTE, puis « bouton relâché », comme un appui court sur la télécommande (expérimental)."
         },
         "duration": {
           "name": "Durée",
