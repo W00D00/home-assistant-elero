@@ -361,15 +361,10 @@ cover:
 
 # Installation of the lib
 ## Manual Installation
-Just copy the contents of the `custom_components` folder into the Home Assistant `../config/custom_components/` folder.
-
-Configurate the `/config/configuration.yaml` file and its all linked files like `covers` and `groups`, etc. Restart the Home Assistant.
+Copy the `custom_components/elero` folder into the `custom_components` folder of your Home Assistant configuration directory, restart Home Assistant and set up the integration in the UI (see *Configuration via the UI* above).
 
 ## HACS Installation
 You can use [HACS](https://hacs.xyz) to install the custom component. You need to add this repository https://github.com/W00D00/home-assistant-elero as a custom repository in HACS.
-
-## Example config files
-Some example files can be found in the `config` folder as a help or starting point.
 
 ---------------
 
