@@ -11,6 +11,7 @@ rolling doors.
 - USB stick or a stick on another machine over the network (ser2net)
 - Up, down, stop, intermediate position and ventilation / tilting position
 - A state sensor per cover with the raw Elero state (e.g. blocked, overheated)
+- Experimental: Elero switching and dimming receivers as lights ([Lights](#lights-experimental))
 - Fast state updates while a cover moves, adjustable polling interval
 - Several sticks, so more than 15 channels
 - Automatic import of an existing YAML configuration from version 3.x
@@ -25,6 +26,7 @@ rolling doors.
 - [Configuration](#configuration)
 - [Devices and entities](#devices-and-entities)
 - [Controlling a cover](#controlling-a-cover)
+- [Lights (experimental)](#lights-experimental)
 - [Limitations](#limitations)
 - [Migration from version 3.x (YAML)](#migration-from-version-3x-yaml)
 - [Remote transmitter with ser2net](#remote-transmitter-with-ser2net)
@@ -239,8 +241,8 @@ number on the other ports.
 ### 8. Remove the integration or a device
 
 Deleting the transmitter entry removes all its covers, groups and sensors.
-A single cover or group is removed with *Configure → Remove covers / Remove Elero
-groups*. Devices that are no longer configured (e.g. left over after a change) can
+A single cover, group or light is removed with *Configure → Remove covers /
+Remove Elero groups / Remove lights*. Devices that are no longer configured (e.g. left over after a change) can
 be deleted on their device page with *Delete*.
 
 ## Devices and entities
@@ -260,8 +262,9 @@ cover or group device, or give it an area, on its device page; the name in
 *Configure → Change cover* is the one the device gets when it is created.
 
 Unique IDs are `<serial number>_<channel>` for covers (the same as in version 3.x),
-`<serial number>_group_<group id>` for groups and
-`<serial number>_<channel>_elero_state` for the state sensors.
+`<serial number>_group_<group id>` for groups,
+`<serial number>_<channel>_elero_state` for the state sensors and
+`<serial number>_light_<channel>` for [lights](#lights-experimental).
 
 ## Controlling a cover
 
@@ -400,6 +403,63 @@ The integration may create these notices under *Settings → System → Repairs*
 - **Elero YAML configuration could not be fully imported**: lists the
   transmitters and covers that could not be imported. See
   [Migration from version 3.x](#migration-from-version-3x-yaml).
+
+## Lights (experimental)
+
+Besides cover motors, Elero also makes radio receivers that switch or dim a
+light. Such a receiver can be added as a Home Assistant **light** entity.
+
+> **Not tested with real hardware yet.** The commands come from the light
+> branch of [matrixx567](https://github.com/matrixx567)'s fork, who used them
+> with his receivers, but this version was only tested with an emulated stick.
+> If you have such a receiver, please tell us in an
+> [issue](https://github.com/W00D00/home-assistant-elero/issues) whether it works.
+
+### Set up a light
+
+1. Teach the receiver into a channel of the stick, like a cover (see the
+   *Centero Operation instruction*).
+2. *Settings → Devices & services → Elero → Configure → Add light*.
+3. Enter a **name**, pick the **channel** (only taught channels without a cover
+   or light are offered) and switch on **Dimmable** if the receiver is a dimmer.
+
+*Change light* changes the name and *Dimmable* (the channel stays), *Remove
+lights* removes lights. The channels of covers and lights never overlap: a
+channel used by a light is not offered for a cover and the other way round.
+
+Each light is a device of its own (model *Elero light* or *Elero dimmer*),
+connected via the transmitter, with one entity, e.g. `light.terrace`. There is
+no *Elero state* sensor for lights; the raw state is in the `elero_state`
+attribute of the light.
+
+### What the light does
+
+The receiver is controlled like with a hand-held remote:
+
+| Home Assistant action       | Command sent to the receiver                     |
+| --------------------------- | ------------------------------------------------ |
+| Turn on                     | UP, then *button released* (a short press)       |
+| Turn off                    | STOP                                             |
+| Effect *Dim up*             | UP, then *button released*                       |
+| Effect *Dim down*           | DOWN, then *button released*                     |
+| Effect *Minimum brightness* | the ventilation command (stored minimum)         |
+| Effect *Maximum brightness* | the intermediate command (stored maximum)        |
+
+The effects are only offered for lights marked *Dimmable*. Elero dimmers do not
+report a brightness in percent, so the light has no brightness slider; it is
+either on or off.
+
+The *button released* telegram (payload `0x00`) tells the receiver that the
+button was let go, so it sees a short press. It is only sent for lights; covers
+never get it. If the stick does not confirm it, that is not an error and it is
+not repeated.
+
+The state comes from the receiver: *switching device switched on*, the
+intermediate position (maximum brightness) and the ventilation position (minimum
+brightness) mean **on**, *switching device switched off* means **off**. Any other
+answer leaves the state as it was. Lights are polled with the same
+[polling interval](#4-polling-interval) as the covers, in a cycle of their own,
+and answer every command with their new state.
 
 ## Limitations
 
@@ -602,7 +662,8 @@ Thanks to everyone who has contributed to this integration:
 - [dfigus](https://github.com/dfigus): Home Assistant compatibility fixes, HACS
   folder layout
 - [matrixx567](https://github.com/matrixx567): remote transmitter with ser2net,
-  Home Assistant 2023.5 fix
+  Home Assistant 2023.5 fix, light platform for switching and dimming receivers
+  (version 4.6.0)
 - [caco3](https://github.com/caco3): README improvements
 - [deimosfr](https://github.com/deimosfr): device path support
 - [tinkerdudeno1](https://github.com/tinkerdudeno1): transmitter configuration via

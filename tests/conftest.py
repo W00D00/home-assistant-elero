@@ -22,8 +22,10 @@ from custom_components.elero.const import (
     CONF_CONNECTION,
     CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_GROUPS,
+    CONF_LIGHTS,
     CONF_PARITY,
     CONF_STOPBITS,
     CONF_SUPPORTED_FEATURES,
@@ -37,6 +39,7 @@ from custom_components.elero.transmitter import (
     COMMAND_CHECK,
     COMMAND_INFO,
     COMMAND_SEND,
+    PAYLOAD_BUTTON_RELEASED,
     PAYLOAD_DOWN,
     PAYLOAD_INTERMEDIATE_POS,
     PAYLOAD_STOP,
@@ -58,11 +61,23 @@ STATUS_TILT = 0x04
 STATUS_MOVING_UP = 0x0A
 STATUS_MOVING_DOWN = 0x0B
 STATUS_STOPPED_UNDEFINED = 0x0D
+STATUS_SWITCHED_OFF = 0x10
+STATUS_SWITCHED_ON = 0x11
 
 PAYLOAD_RESULT = {
     PAYLOAD_UP: STATUS_MOVING_UP,
     PAYLOAD_DOWN: STATUS_MOVING_DOWN,
     PAYLOAD_STOP: STATUS_STOPPED_UNDEFINED,
+    PAYLOAD_INTERMEDIATE_POS: STATUS_INTERMEDIATE,
+    PAYLOAD_VENTILATION_POS_TILTING: STATUS_TILT,
+}
+
+# Switching/dimming receivers (lights): payload -> new status. Button
+# released keeps the status.
+LIGHT_PAYLOAD_RESULT = {
+    PAYLOAD_UP: STATUS_SWITCHED_ON,
+    PAYLOAD_DOWN: STATUS_SWITCHED_ON,
+    PAYLOAD_STOP: STATUS_SWITCHED_OFF,
     PAYLOAD_INTERMEDIATE_POS: STATUS_INTERMEDIATE,
     PAYLOAD_VENTILATION_POS_TILTING: STATUS_TILT,
 }
@@ -87,6 +102,10 @@ class FakeStick:
         self.silent = False
         # Real sticks do not confirm a telegram for several channels.
         self.confirm_groups = True
+        # Channels with a light receiver instead of a cover motor.
+        self.lights: set[int] = set()
+        # Whether "button released" is confirmed by the stick.
+        self.confirm_release = True
 
     def respond(self, data: bytes) -> bytes:
         """Return the stick's response to a command frame."""
@@ -105,8 +124,17 @@ class FakeStick:
         if command == COMMAND_SEND:
             payload = data[5]
             self.sent.append((tuple(sorted(channels)), payload))
-            for channel in channels:
-                self.status[channel] = PAYLOAD_RESULT[payload]
+            if payload == PAYLOAD_BUTTON_RELEASED:
+                if not self.confirm_release:
+                    return b""
+            else:
+                for channel in channels:
+                    results = (
+                        LIGHT_PAYLOAD_RESULT
+                        if channel in self.lights
+                        else PAYLOAD_RESULT
+                    )
+                    self.status[channel] = results[payload]
             if len(channels) > 1 and not self.confirm_groups:
                 return b""
         elif command != COMMAND_INFO:
@@ -287,15 +315,29 @@ def group_options(
     }
 
 
+def light_options(
+    channel: int, name: str | None = None, dimmable: bool = False
+) -> dict[str, Any]:
+    """Return the stored options of a light."""
+    return {
+        CONF_CHANNEL: channel,
+        CONF_NAME: name or f"Light {channel}",
+        CONF_DIMMABLE: dimmable,
+    }
+
+
 def elero_entry(
     covers: list[dict[str, Any]],
     groups: list[dict[str, Any]] | None = None,
     scan_interval: int | None = None,
+    lights: list[dict[str, Any]] | None = None,
 ) -> MockConfigEntry:
     """Return a config entry of the local stick with covers and groups."""
     options: dict[str, Any] = {CONF_COVERS: covers, CONF_GROUPS: groups or []}
     if scan_interval is not None:
         options["scan_interval"] = scan_interval
+    if lights is not None:
+        options[CONF_LIGHTS] = lights
     return MockConfigEntry(
         domain=DOMAIN,
         title=f"Elero Transmitter {SERIAL_NUMBER}",

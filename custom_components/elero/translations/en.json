@@ -62,8 +62,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Covers and groups",
-        "description": "All covers and Elero groups are entities of the transmitter device.",
+        "title": "Covers, groups and lights",
+        "description": "Each cover, Elero group and light is a device of its own, connected via the transmitter.",
         "menu_options": {
           "add_cover": "Add cover",
           "edit_cover": "Change cover",
@@ -71,6 +71,9 @@
           "add_group": "Add Elero group",
           "edit_group": "Change Elero group",
           "remove_groups": "Remove Elero groups",
+          "add_light": "Add light",
+          "edit_light": "Change light",
+          "remove_lights": "Remove lights",
           "polling": "Polling interval"
         }
       },
@@ -131,6 +134,41 @@
         "title": "Remove Elero groups",
         "data": {
           "groups": "Groups"
+        }
+      },
+      "add_light": {
+        "title": "Add light",
+        "description": "A light is a switching or dimming receiver of Elero (e.g. a light switch or dimmer actuator). Turn on sends UP as a short button press, turn off sends STOP. Not tested with real hardware yet, please report your experience.",
+        "data": {
+          "name": "Name",
+          "channel": "Channel",
+          "dimmable": "Dimmable"
+        },
+        "data_description": {
+          "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness."
+        }
+      },
+      "edit_light": {
+        "title": "Change light",
+        "data": {
+          "channel": "Light"
+        }
+      },
+      "light_details": {
+        "title": "Change light (channel {channel})",
+        "data": {
+          "name": "Name",
+          "dimmable": "Dimmable"
+        },
+        "data_description": {
+          "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness."
+        }
+      },
+      "remove_lights": {
+        "title": "Remove lights",
+        "description": "The entities of the selected lights are removed.",
+        "data": {
+          "lights": "Lights"
         }
       },
       "polling": {
@@ -201,6 +239,20 @@
           "switched_on": "Switched on",
           "switched_off": "Switched off",
           "no_information": "No information"
+        }
+      }
+    },
+    "light": {
+      "elero_light": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "dim_up": "Dim up",
+              "dim_down": "Dim down",
+              "min_brightness": "Minimum brightness",
+              "max_brightness": "Maximum brightness"
+            }
+          }
         }
       }
     }

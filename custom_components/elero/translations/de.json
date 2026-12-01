@@ -62,8 +62,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Covers und Gruppen",
-        "description": "Alle Covers und Elero-Gruppen sind Entitäten des Transmitter-Geräts.",
+        "title": "Covers, Gruppen und Lichter",
+        "description": "Jedes Cover, jede Elero-Gruppe und jedes Licht ist ein eigenes Gerät, verbunden über den Sender.",
         "menu_options": {
           "add_cover": "Cover hinzufügen",
           "edit_cover": "Cover ändern",
@@ -71,6 +71,9 @@
           "add_group": "Elero-Gruppe hinzufügen",
           "edit_group": "Elero-Gruppe ändern",
           "remove_groups": "Elero-Gruppen entfernen",
+          "add_light": "Licht hinzufügen",
+          "edit_light": "Licht ändern",
+          "remove_lights": "Lichter entfernen",
           "polling": "Abfrageintervall"
         }
       },
@@ -131,6 +134,41 @@
         "title": "Elero-Gruppen entfernen",
         "data": {
           "groups": "Gruppen"
+        }
+      },
+      "add_light": {
+        "title": "Licht hinzufügen",
+        "description": "Ein Licht ist ein Schalt- oder Dimmempfänger von Elero (z. B. ein Schalt- oder Dimmaktor). Einschalten sendet AUF als kurzen Tastendruck, Ausschalten sendet STOPP. Noch nicht mit echter Hardware getestet, bitte berichte deine Erfahrungen.",
+        "data": {
+          "name": "Name",
+          "channel": "Kanal",
+          "dimmable": "Dimmbar"
+        },
+        "data_description": {
+          "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu."
+        }
+      },
+      "edit_light": {
+        "title": "Licht ändern",
+        "data": {
+          "channel": "Licht"
+        }
+      },
+      "light_details": {
+        "title": "Licht ändern (Kanal {channel})",
+        "data": {
+          "name": "Name",
+          "dimmable": "Dimmbar"
+        },
+        "data_description": {
+          "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu."
+        }
+      },
+      "remove_lights": {
+        "title": "Lichter entfernen",
+        "description": "Die Entitäten der ausgewählten Lichter werden entfernt.",
+        "data": {
+          "lights": "Lichter"
         }
       },
       "polling": {
@@ -201,6 +239,20 @@
           "switched_on": "Eingeschaltet",
           "switched_off": "Ausgeschaltet",
           "no_information": "Keine Information"
+        }
+      }
+    },
+    "light": {
+      "elero_light": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "dim_up": "Heller dimmen",
+              "dim_down": "Dunkler dimmen",
+              "min_brightness": "Minimale Helligkeit",
+              "max_brightness": "Maximale Helligkeit"
+            }
+          }
         }
       }
     }

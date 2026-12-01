@@ -62,8 +62,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Volets et groupes",
-        "description": "Tous les volets et groupes Elero sont des entités de l'appareil émetteur.",
+        "title": "Volets, groupes et lumières",
+        "description": "Chaque volet, groupe Elero et lumière est un appareil distinct, connecté via l'émetteur.",
         "menu_options": {
           "add_cover": "Ajouter un volet",
           "edit_cover": "Modifier un volet",
@@ -71,6 +71,9 @@
           "add_group": "Ajouter un groupe Elero",
           "edit_group": "Modifier un groupe Elero",
           "remove_groups": "Supprimer des groupes Elero",
+          "add_light": "Ajouter une lumière",
+          "edit_light": "Modifier une lumière",
+          "remove_lights": "Supprimer des lumières",
           "polling": "Intervalle d'interrogation"
         }
       },
@@ -131,6 +134,41 @@
         "title": "Supprimer des groupes Elero",
         "data": {
           "groups": "Groupes"
+        }
+      },
+      "add_light": {
+        "title": "Ajouter une lumière",
+        "description": "Une lumière est un récepteur Elero de commutation ou de variation (par ex. un actionneur interrupteur ou variateur). Allumer envoie MONTÉE comme un appui court, éteindre envoie STOP. Pas encore testé avec du matériel réel, merci de partager votre expérience.",
+        "data": {
+          "name": "Nom",
+          "channel": "Canal",
+          "dimmable": "Variable"
+        },
+        "data_description": {
+          "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale."
+        }
+      },
+      "edit_light": {
+        "title": "Modifier une lumière",
+        "data": {
+          "channel": "Lumière"
+        }
+      },
+      "light_details": {
+        "title": "Modifier la lumière (canal {channel})",
+        "data": {
+          "name": "Nom",
+          "dimmable": "Variable"
+        },
+        "data_description": {
+          "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale."
+        }
+      },
+      "remove_lights": {
+        "title": "Supprimer des lumières",
+        "description": "Les entités des lumières sélectionnées sont supprimées.",
+        "data": {
+          "lights": "Lumières"
         }
       },
       "polling": {
@@ -201,6 +239,20 @@
           "switched_on": "Allumé",
           "switched_off": "Éteint",
           "no_information": "Aucune information"
+        }
+      }
+    },
+    "light": {
+      "elero_light": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "dim_up": "Augmenter la luminosité",
+              "dim_down": "Diminuer la luminosité",
+              "min_brightness": "Luminosité minimale",
+              "max_brightness": "Luminosité maximale"
+            }
+          }
         }
       }
     }

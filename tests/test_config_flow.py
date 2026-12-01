@@ -21,8 +21,10 @@ from custom_components.elero.const import (
     CONF_CONNECTION,
     CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_GROUPS,
+    CONF_LIGHTS,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_SUPPORTED_FEATURES,
     CONF_TRANSMITTER_SERIAL_NUMBER,
@@ -39,6 +41,7 @@ from .conftest import (
     cover_options,
     elero_entry,
     group_options,
+    light_options,
 )
 
 
@@ -329,13 +332,14 @@ async def test_options_menu(hass: HomeAssistant) -> None:
         "add_cover",
         "edit_cover",
         "remove_covers",
+        "add_light",
         "polling",
     ]
 
     entry = elero_entry([])
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["menu_options"] == ["add_cover", "polling"]
+    assert result["menu_options"] == ["add_cover", "add_light", "polling"]
 
 
 async def test_add_cover(
@@ -538,3 +542,92 @@ async def test_polling_interval(
     )
     await hass.async_block_till_done()
     assert config_entry.options["scan_interval"] == 120
+
+
+async def test_options_menu_with_lights(hass: HomeAssistant) -> None:
+    entry = elero_entry([], lights=[light_options(5)])
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["menu_options"] == [
+        "add_cover",
+        "add_light",
+        "edit_light",
+        "remove_lights",
+        "polling",
+    ]
+
+
+async def test_add_light(
+    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
+) -> None:
+    stick.learned = {1, 2, 5, 6}
+    await _setup(hass, config_entry)
+    covers = config_entry.options[CONF_COVERS]
+
+    result = await _options_step(hass, config_entry, "add_light")
+    assert result["type"] is FlowResultType.FORM
+    # Channels of covers are not offered.
+    assert result["data_schema"].schema[CONF_CHANNEL].config["options"] == ["5", "6"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_NAME: "Terrace", CONF_CHANNEL: "6", CONF_DIMMABLE: True},
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_LIGHTS] == [
+        {CONF_CHANNEL: 6, CONF_NAME: "Terrace", CONF_DIMMABLE: True}
+    ]
+    assert config_entry.options[CONF_COVERS] == covers
+    assert hass.states.get("light.terrace") is not None
+
+    # A channel with a light is not offered for a new cover.
+    result = await _options_step(hass, config_entry, "add_cover")
+    assert result["data_schema"].schema[CONF_CHANNEL].config["options"] == ["5"]
+
+
+async def test_cover_changes_keep_lights(hass: HomeAssistant, stick: FakeStick) -> None:
+    lights = [light_options(5, "Terrace")]
+    entry = elero_entry([cover_options(1), cover_options(2)], lights=lights)
+    await _setup(hass, entry)
+    result = await _options_step(hass, entry, "remove_covers")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CHANNELS: ["2"]}
+    )
+    await hass.async_block_till_done()
+    assert entry.options[CONF_LIGHTS] == lights
+    assert hass.states.get("light.terrace") is not None
+
+
+async def test_edit_and_remove_light(hass: HomeAssistant, stick: FakeStick) -> None:
+    entry = elero_entry(
+        [cover_options(1)], lights=[light_options(5, "Terrace"), light_options(6)]
+    )
+    await _setup(hass, entry)
+
+    result = await _options_step(hass, entry, "edit_light")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CHANNEL: "5"}
+    )
+    assert result["step_id"] == "light_details"
+    assert result["description_placeholders"] == {CONF_CHANNEL: "5"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_NAME: "Garden", CONF_DIMMABLE: True}
+    )
+    await hass.async_block_till_done()
+    assert entry.options[CONF_LIGHTS][0] == {
+        CONF_CHANNEL: 5,
+        CONF_NAME: "Garden",
+        CONF_DIMMABLE: True,
+    }
+    # The entity ID stays, the name changes.
+    assert hass.states.get("light.terrace").attributes["friendly_name"] == "Garden"
+
+    result = await _options_step(hass, entry, "remove_lights")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_LIGHTS: ["5", "6"]}
+    )
+    await hass.async_block_till_done()
+    # Without lights the options look like before the light platform.
+    assert CONF_LIGHTS not in entry.options
+    assert hass.states.get("light.terrace") is None
+    assert len(entry.options[CONF_COVERS]) == 1

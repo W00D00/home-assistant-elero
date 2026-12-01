@@ -21,6 +21,20 @@
           "no_information": "Nincs információ"
         }
       }
+    },
+    "light": {
+      "elero_light": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "dim_up": "Fényerő fel",
+              "dim_down": "Fényerő le",
+              "min_brightness": "Minimális fényerő",
+              "max_brightness": "Maximális fényerő"
+            }
+          }
+        }
+      }
     }
   }
 }
