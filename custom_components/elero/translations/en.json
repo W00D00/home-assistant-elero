@@ -172,5 +172,29 @@
       "title": "Elero YAML configuration could not be fully imported",
       "description": "Parts of your Elero YAML configuration could not be imported into the UI:\n\n{problems}\n\nFix the problem (for example plug in the stick) and restart Home Assistant, or add the missing transmitters and covers in the UI. Do not remove the YAML configuration yet."
     }
+  },
+  "entity": {
+    "sensor": {
+      "elero_state": {
+        "name": "{cover} state",
+        "state": {
+          "top": "Top end position",
+          "bottom": "Bottom end position",
+          "intermediate": "Intermediate position",
+          "ventilation": "Ventilation / tilt position",
+          "top_tilt": "Top end position, tilted",
+          "bottom_intermediate": "Bottom end position, intermediate",
+          "moving_up": "Moving up",
+          "moving_down": "Moving down",
+          "stopped": "Stopped in between",
+          "blocking": "Blocked",
+          "overheated": "Overheated",
+          "timeout": "Timeout",
+          "switched_on": "Switched on",
+          "switched_off": "Switched off",
+          "no_information": "No information"
+        }
+      }
+    }
   }
 }

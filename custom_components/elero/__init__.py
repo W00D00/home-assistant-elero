@@ -63,7 +63,7 @@ __version__ = "4.0.0"
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.COVER]
+PLATFORMS = [Platform.COVER, Platform.SENSOR]
 
 ELERO_TRANSMITTER_SCHEMA = vol.Schema(
     {
@@ -446,13 +446,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
 def _async_remove_stale_entities(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
     """Remove the entities of covers and groups no longer in the options."""
     serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
-    configured = {
-        f"{serial_number}_{cover[CONF_CHANNEL]}"
-        for cover in entry.options.get(CONF_COVERS, [])
-    } | {
-        f"{serial_number}_group_{group[CONF_GROUP_ID]}"
-        for group in entry.options.get(CONF_GROUPS, [])
-    }
+    channels = [cover[CONF_CHANNEL] for cover in entry.options.get(CONF_COVERS, [])]
+    configured = (
+        {f"{serial_number}_{channel}" for channel in channels}
+        | {f"{serial_number}_{channel}_elero_state" for channel in channels}
+        | {
+            f"{serial_number}_group_{group[CONF_GROUP_ID]}"
+            for group in entry.options.get(CONF_GROUPS, [])
+        }
+    )
     entity_registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
         if entity.unique_id not in configured:

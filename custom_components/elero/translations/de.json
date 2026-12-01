@@ -172,5 +172,29 @@
       "title": "Elero-YAML-Konfiguration konnte nicht vollständig übernommen werden",
       "description": "Teile deiner Elero-YAML-Konfiguration konnten nicht in die UI übernommen werden:\n\n{problems}\n\nBehebe das Problem (z. B. Stick anstecken) und starte Home Assistant neu, oder lege die fehlenden Sender und Rollläden in der UI an. Entferne die YAML-Konfiguration noch nicht."
     }
+  },
+  "entity": {
+    "sensor": {
+      "elero_state": {
+        "name": "{cover} Zustand",
+        "state": {
+          "top": "Obere Endlage",
+          "bottom": "Untere Endlage",
+          "intermediate": "Zwischenposition",
+          "ventilation": "Lüftungs-/Wendeposition",
+          "top_tilt": "Obere Endlage, gewendet",
+          "bottom_intermediate": "Untere Endlage, Zwischenposition",
+          "moving_up": "Fährt nach oben",
+          "moving_down": "Fährt nach unten",
+          "stopped": "Zwischendurch gestoppt",
+          "blocking": "Blockiert",
+          "overheated": "Überhitzt",
+          "timeout": "Zeitüberschreitung",
+          "switched_on": "Eingeschaltet",
+          "switched_off": "Ausgeschaltet",
+          "no_information": "Keine Information"
+        }
+      }
+    }
   }
 }

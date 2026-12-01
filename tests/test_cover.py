@@ -382,7 +382,7 @@ async def test_all_entities_belong_to_the_transmitter(
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
 ) -> None:
-    """One device (the transmitter) with an entity per cover and group."""
+    """One device (the transmitter) with the entities of covers and groups."""
     await _setup(hass, group_entry)
     hub = device_registry.async_get_device_by_identifier(
         (DOMAIN, SERIAL_NUMBER), group_entry.entry_id
@@ -395,6 +395,9 @@ async def test_all_entities_belong_to_the_transmitter(
         "cover.kitchen",
         "cover.living_room",
         "cover.office",
+        "sensor.kitchen_elero_state",
+        "sensor.living_room_elero_state",
+        "sensor.office_elero_state",
     ]
     # Home Assistant shows the entity name after the device name.
     assert hub.name == "Elero"

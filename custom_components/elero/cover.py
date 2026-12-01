@@ -25,6 +25,7 @@ from homeassistant.core import Event, EventStateChangedData, HomeAssistant, call
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
@@ -43,6 +44,7 @@ from .const import (
     MAX_CHANNEL,
     MIN_CHANNEL,
     SUPPORTED_FEATURES,
+    signal_elero_state,
 )
 from .transmitter import (
     INFO_BLOCKING,
@@ -373,6 +375,20 @@ class EleroCover(CoverEntity):
             self._reachable = False
         else:
             self._reachable = True
+        self._notify_state()
+
+    def _notify_state(self) -> None:
+        """Pass the raw state and availability on to the state sensor.
+
+        Called from the executor thread.
+        """
+        if self.hass is not None:
+            dispatcher_send(
+                self.hass,
+                signal_elero_state(self._transmitter.serial_number, self.channel),
+                self._elero_state,
+                self.available,
+            )
 
     def _send(self, payload: int) -> None:
         """Apply the optimistic state and send a command.
@@ -386,6 +402,7 @@ class EleroCover(CoverEntity):
         except EleroError as err:
             self.mark_unreachable()
             self.schedule_update_ha_state()
+            self._notify_state()
             raise HomeAssistantError(str(err)) from err
 
     def mark_unreachable(self) -> None:
@@ -470,6 +487,7 @@ class EleroCover(CoverEntity):
         # Responses to group commands arrive outside of this entity's update.
         if self.hass is not None and self.entity_id is not None:
             self.schedule_update_ha_state()
+        self._notify_state()
 
 
 class EleroGroupCover(CoverEntity):

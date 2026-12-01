@@ -75,3 +75,8 @@ DEFAULT_SUPPORTED_FEATURES = ["up", "down", "stop"]
 
 ATTR_ELERO_STATE = "elero_state"
 ATTR_CHANNELS = "channels"
+
+
+def signal_elero_state(serial_number: str, channel: int) -> str:
+    """Return the dispatcher signal for new states of a receiver."""
+    return f"{DOMAIN}_state_{serial_number}_{channel}"
