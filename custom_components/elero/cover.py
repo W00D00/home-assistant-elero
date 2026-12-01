@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -21,12 +22,19 @@ from homeassistant.const import (
     CONF_NAME,
     EVENT_STATE_CHANGED,
 )
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import slugify
 
 from .const import (
@@ -79,6 +87,13 @@ _LOGGER = logging.getLogger(__name__)
 
 # All covers share one serial line; the transmitter serialises access anyway.
 PARALLEL_UPDATES = 1
+
+# While a receiver moves, it is polled this often instead of every scan
+# interval, so the end position shows up within seconds.
+FAST_POLL_INTERVAL = timedelta(seconds=2)
+# A full run takes well under a minute. A receiver that still reports moving
+# after this many fast polls is left to the normal polling.
+FAST_POLL_MAX = 60
 
 # Position slider values.
 POSITION_CLOSED = 0
@@ -146,6 +161,9 @@ STATE_MAP: dict[str, tuple[bool | None, bool, bool, int | None, int | None]] = {
 }
 
 ERROR_STATES = (INFO_BLOCKING, INFO_OVERHEATED, INFO_TIMEOUT)
+MOVING_STATES = frozenset(
+    {INFO_START_TO_MOVE_UP, INFO_MOVING_UP, INFO_START_TO_MOVE_DOWN, INFO_MOVING_DOWN}
+)
 
 # Optimistic state after a command:
 # payload -> (closed, opening, closing, position, tilt position).
@@ -333,6 +351,9 @@ class EleroCover(CoverEntity):
         self._reachable = True
         self._attr_extra_state_attributes = {ATTR_CHANNELS: [channel]}
         self._elero_state: str | None = None
+        self._fast_poll_cancel: CALLBACK_TYPE | None = None
+        self._fast_polls_left = FAST_POLL_MAX
+        self._removed = False
         # CoverEntity has no defaults for these; the state is written before
         # the first response of the receiver arrives.
         self._set_unknown()
@@ -346,8 +367,45 @@ class EleroCover(CoverEntity):
         self.async_schedule_update_ha_state(force_refresh=True)
 
     async def async_will_remove_from_hass(self) -> None:
-        """Unregister the channel callback."""
+        """Unregister the channel callback and stop fast polling."""
+        self._removed = True
+        if self._fast_poll_cancel is not None:
+            self._fast_poll_cancel()
+            self._fast_poll_cancel = None
         self._transmitter.unregister_channel(self.channel)
+
+    def request_fast_poll(self, moving: bool, restart: bool = False) -> None:
+        """Poll again soon while the receiver moves.
+
+        Called from the executor thread. A command restarts fast polling; a
+        response keeps it going while the receiver reports moving.
+        """
+        if self.hass is not None:
+            self.hass.loop.call_soon_threadsafe(
+                self._async_request_fast_poll, moving, restart
+            )
+
+    @callback
+    def _async_request_fast_poll(self, moving: bool, restart: bool) -> None:
+        if restart or not moving:
+            self._fast_polls_left = FAST_POLL_MAX
+        if (
+            not moving
+            or self._removed
+            or self._fast_poll_cancel is not None
+            or self._fast_polls_left <= 0
+        ):
+            return
+        self._fast_poll_cancel = async_call_later(
+            self.hass, FAST_POLL_INTERVAL, self._async_fast_poll
+        )
+
+    @callback
+    def _async_fast_poll(self, _now: datetime) -> None:
+        self._fast_poll_cancel = None
+        self._fast_polls_left -= 1
+        if not self._removed:
+            self.async_schedule_update_ha_state(force_refresh=True)
 
     @property
     def elero_state(self) -> str | None:
@@ -405,6 +463,10 @@ class EleroCover(CoverEntity):
             self.schedule_update_ha_state()
             self._notify_state()
             raise HomeAssistantError(str(err)) from err
+        # A command gives a fresh fast poll budget. Home Assistant polls the
+        # entity right after the command, and a moving answer starts fast
+        # polling.
+        self.request_fast_poll(moving=False)
 
     def mark_unreachable(self) -> None:
         """Mark the receiver as not answering until the next successful poll."""
@@ -489,6 +551,7 @@ class EleroCover(CoverEntity):
         if self.hass is not None and self.entity_id is not None:
             self.schedule_update_ha_state()
         self._notify_state()
+        self.request_fast_poll(moving=status in MOVING_STATES)
 
 
 class EleroGroupCover(CoverEntity):
@@ -591,6 +654,11 @@ class EleroGroupCover(CoverEntity):
             for member in self._members:
                 member.mark_unreachable()
             raise HomeAssistantError(str(err)) from err
+        else:
+            # Real sticks do not confirm group telegrams, so the members
+            # poll until they report their end position.
+            for member in self._members:
+                member.request_fast_poll(moving=True, restart=True)
         finally:
             for member in self._members:
                 if member.hass is not None and member.entity_id is not None:

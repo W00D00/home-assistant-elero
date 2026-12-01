@@ -26,6 +26,7 @@ rolling doors.
 - [Remote transmitter with ser2net](#remote-transmitter-with-ser2net)
 - [Issues and contribution](#issues-and-contribution)
 - [Development](#development)
+- [Contributors](#contributors)
 - [Changelog](CHANGELOG.md)
 
 ---
@@ -121,6 +122,11 @@ closest one. The state of a cover is the standard Home Assistant cover state
 intermediate, ventilation, blocking, overheated) is shown by the *Elero state*
 sensor of the cover (`sensor.<cover>_elero_state`) and is also in the
 `elero_state` attribute of the cover.
+
+The receivers are polled for their state every 15 seconds. After a command, or
+when a receiver reports that it is moving (also when moved by a remote), it is
+polled every 2 seconds until it stops, so the end position shows up within
+seconds.
 
 Example automation that moves a cover into the intermediate position:
 
@@ -298,3 +304,23 @@ uv pip install pytest-homeassistant-custom-component pyserial ruff
 .venv/bin/ruff format --check . && .venv/bin/ruff check .
 .venv/bin/pytest
 ```
+
+## Contributors
+
+Thanks to everyone who has contributed to this integration:
+
+- [W00D00](https://github.com/W00D00) (István Szirtes): author and maintainer
+- [r00tat](https://github.com/r00tat): UI configuration, one device per transmitter
+  and YAML import (version 4.0.0), hassfest and HACS fixes
+- [dfigus](https://github.com/dfigus): Home Assistant compatibility fixes, HACS
+  folder layout
+- [matrixx567](https://github.com/matrixx567): remote transmitter with ser2net,
+  Home Assistant 2023.5 fix
+- [caco3](https://github.com/caco3): README improvements
+- [deimosfr](https://github.com/deimosfr): device path support
+- [tinkerdudeno1](https://github.com/tinkerdudeno1): transmitter configuration via
+  environment variables
+- [frenck](https://github.com/frenck): brand assets
+- [markoberholzer-es](https://github.com/markoberholzer-es) (Mark Oberholzer):
+  [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async),
+  the source of the fast polling while a cover moves
