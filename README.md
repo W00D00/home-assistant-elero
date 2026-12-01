@@ -123,10 +123,16 @@ intermediate, ventilation, blocking, overheated) is shown by the *Elero state*
 sensor of the cover (`sensor.<cover>_elero_state`) and is also in the
 `elero_state` attribute of the cover.
 
-The receivers are polled for their state every 15 seconds. After a command, or
-when a receiver reports that it is moving (also when moved by a remote), it is
-polled every 2 seconds until it stops, so the end position shows up within
-seconds.
+The receivers of a transmitter are polled for their state one after another, every
+60 seconds by default. After a command, or when a receiver reports that it is
+moving (also when moved by a remote), it is polled every 2 seconds until it stops,
+so the end position shows up within seconds.
+
+The polling interval (15 seconds to 1 hour) is set with *Configure* →
+*Polling interval* on the transmitter entry. The receivers do not report changes
+on their own, so a cover moved with a remote shows up at the next poll. Every
+poll is a radio telegram, and the Elero radio is designed for a few telegrams per
+hour, so keep the interval long unless you need remote changes to show up faster.
 
 Example automation that moves a cover into the intermediate position:
 
@@ -323,4 +329,6 @@ Thanks to everyone who has contributed to this integration:
 - [frenck](https://github.com/frenck): brand assets
 - [markoberholzer-es](https://github.com/markoberholzer-es) (Mark Oberholzer):
   [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async),
-  the source of the fast polling while a cover moves
+  the source of the fast polling while a cover moves and of one polling cycle per
+  transmitter
+- [BayerSe](https://github.com/BayerSe): longer polling interval

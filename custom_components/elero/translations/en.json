@@ -70,7 +70,8 @@
           "remove_covers": "Remove covers",
           "add_group": "Add Elero group",
           "edit_group": "Change Elero group",
-          "remove_groups": "Remove Elero groups"
+          "remove_groups": "Remove Elero groups",
+          "polling": "Polling interval"
         }
       },
       "add_cover": {
@@ -130,6 +131,13 @@
         "title": "Remove Elero groups",
         "data": {
           "groups": "Groups"
+        }
+      },
+      "polling": {
+        "title": "Polling interval",
+        "description": "How often the state of every receiver is asked for. Each poll is a radio telegram; moving receivers are polled every 2 seconds anyway, so a longer interval only delays changes made with a remote.",
+        "data": {
+          "scan_interval": "Polling interval"
         }
       }
     },

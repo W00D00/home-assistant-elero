@@ -65,7 +65,7 @@ async def test_end_position_shows_within_seconds(
 ) -> None:
     await _setup(hass, config_entry)
     stick.status[1] = STATUS_BOTTOM
-    await _tick(hass, 31)
+    await _tick(hass, 61)
     assert hass.states.get(LIVING_ROOM).state == CoverState.CLOSED
 
     await hass.services.async_call(
@@ -112,7 +112,7 @@ async def test_stop_is_confirmed_once(
     )
     for _ in range(3):
         await _tick(hass)
-    # Only the poll Home Assistant makes after every command.
+    # Only the poll shortly after every command.
     assert _info_polls(stick, 1) == 1
 
 
@@ -122,7 +122,7 @@ async def test_movement_seen_by_normal_polling(
     """A cover moved by the remote is followed closely too."""
     await _setup(hass, config_entry)
     stick.status[1] = STATUS_MOVING_DOWN
-    await _tick(hass, 31)
+    await _tick(hass, 61)
     assert hass.states.get(LIVING_ROOM).state == CoverState.CLOSING
 
     stick.status[1] = STATUS_BOTTOM
@@ -197,3 +197,28 @@ async def test_no_fast_poll_after_removal(
     stick.commands.clear()
     await _tick(hass)
     assert stick.commands == []
+
+
+async def test_one_polling_cycle_per_transmitter(
+    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
+) -> None:
+    """All covers are polled together, every 60 seconds by default."""
+    await _setup(hass, config_entry)
+    stick.commands.clear()
+
+    await _tick(hass, 30)
+    assert _info_polls(stick, 1) == 0
+    assert _info_polls(stick, 2) == 0
+
+    await _tick(hass, 61)
+    assert _info_polls(stick, 1) == 1
+    assert _info_polls(stick, 2) == 1
+
+
+async def test_polling_interval_option(hass: HomeAssistant, stick: FakeStick) -> None:
+    entry = elero_entry([cover_options(1, "Living room")], scan_interval=20)
+    await _setup(hass, entry)
+    stick.commands.clear()
+
+    await _tick(hass, 21)
+    assert _info_polls(stick, 1) == 1

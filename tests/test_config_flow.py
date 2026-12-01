@@ -325,12 +325,17 @@ async def test_options_menu(hass: HomeAssistant) -> None:
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     # Groups need two covers.
-    assert result["menu_options"] == ["add_cover", "edit_cover", "remove_covers"]
+    assert result["menu_options"] == [
+        "add_cover",
+        "edit_cover",
+        "remove_covers",
+        "polling",
+    ]
 
     entry = elero_entry([])
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["menu_options"] == ["add_cover"]
+    assert result["menu_options"] == ["add_cover", "polling"]
 
 
 async def test_add_cover(
@@ -501,3 +506,35 @@ async def test_edit_and_remove_group(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert entry.options[CONF_GROUPS] == []
     assert hass.states.get("cover.group") is None
+
+
+async def test_polling_interval(
+    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
+) -> None:
+    await _setup(hass, config_entry)
+    covers = config_entry.options[CONF_COVERS]
+
+    result = await _options_step(hass, config_entry, "polling")
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"scan_interval": 120}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options["scan_interval"] == 120
+    assert config_entry.options[CONF_COVERS] == covers
+
+    # Other changes keep the interval.
+    stick.learned = {1, 2, 5}
+    result = await _options_step(hass, config_entry, "add_cover")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NAME: "Bathroom",
+            CONF_CHANNEL: "5",
+            CONF_DEVICE_CLASS: "roller_shutter",
+            CONF_SUPPORTED_FEATURES: ["up", "down"],
+        },
+    )
+    await hass.async_block_till_done()
+    assert config_entry.options["scan_interval"] == 120

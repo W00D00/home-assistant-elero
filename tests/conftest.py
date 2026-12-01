@@ -288,16 +288,21 @@ def group_options(
 
 
 def elero_entry(
-    covers: list[dict[str, Any]], groups: list[dict[str, Any]] | None = None
+    covers: list[dict[str, Any]],
+    groups: list[dict[str, Any]] | None = None,
+    scan_interval: int | None = None,
 ) -> MockConfigEntry:
     """Return a config entry of the local stick with covers and groups."""
+    options: dict[str, Any] = {CONF_COVERS: covers, CONF_GROUPS: groups or []}
+    if scan_interval is not None:
+        options["scan_interval"] = scan_interval
     return MockConfigEntry(
         domain=DOMAIN,
         title=f"Elero Transmitter {SERIAL_NUMBER}",
         unique_id=SERIAL_NUMBER,
         version=2,
         data=serial_entry_data(),
-        options={CONF_COVERS: covers, CONF_GROUPS: groups or []},
+        options=options,
     )
 
 
