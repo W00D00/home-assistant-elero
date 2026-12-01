@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
@@ -33,7 +34,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import dispatcher_send
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.entity_platform import (
+    AddConfigEntryEntitiesCallback,
+    async_get_current_platform,
+)
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import slugify
 
@@ -44,14 +48,22 @@ from .const import (
     CONF_CHANNELS,
     CONF_GROUP_ID,
     CONF_GROUPS,
+    CONF_INTERMEDIATE_POSITION,
     CONF_SCAN_INTERVAL,
     CONF_SUPPORTED_FEATURES,
+    CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_VENTILATION_POSITION,
     DEFAULT_ELERO_DEVICE_CLASS,
+    DEFAULT_INTERMEDIATE_POSITION,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TILT_STEP,
+    DEFAULT_VENTILATION_POSITION,
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
+    MAX_TILT_STEP,
     MIN_CHANNEL,
+    MIN_TILT_STEP,
     SUPPORTED_FEATURES,
     cover_unique_id,
     group_unique_id,
@@ -99,12 +111,27 @@ FAST_POLL_INTERVAL = timedelta(seconds=2)
 # after this many fast polls is left to the normal polling.
 FAST_POLL_MAX = 60
 
-# Position slider values.
+# Position slider values. The ventilation and intermediate positions are
+# the defaults; each cover can set its own (see _with_positions).
 POSITION_CLOSED = 0
-POSITION_TILT_VENTILATION = 25
+POSITION_TILT_VENTILATION = DEFAULT_VENTILATION_POSITION
 POSITION_UNDEFINED = 50
-POSITION_INTERMEDIATE = 75
+POSITION_INTERMEDIATE = DEFAULT_INTERMEDIATE_POSITION
 POSITION_OPEN = 100
+
+# Entity service: a short UP or DOWN followed by STOP, e.g. to turn the
+# slats of a venetian blind a little, like a short press on the remote.
+SERVICE_TILT_STEP = "tilt_step"
+ATTR_DIRECTION = "direction"
+ATTR_DURATION = "duration"
+DIRECTION_UP = "up"
+DIRECTION_DOWN = "down"
+TILT_STEP_SCHEMA = {
+    vol.Required(ATTR_DIRECTION): vol.In([DIRECTION_UP, DIRECTION_DOWN]),
+    vol.Optional(ATTR_DURATION): vol.All(
+        vol.Coerce(int), vol.Range(min=MIN_TILT_STEP, max=MAX_TILT_STEP)
+    ),
+}
 
 # Elero state -> (closed, opening, closing, position, tilt position).
 # None as position means "unknown".
@@ -223,18 +250,44 @@ def features_from_names(names: list[str]) -> CoverEntityFeature:
     return features
 
 
-def position_to_payload(position: int) -> int:
-    """Map a slider position to the closest Elero command.
+def position_to_payload(
+    position: int,
+    ventilation: int = DEFAULT_VENTILATION_POSITION,
+    intermediate: int = DEFAULT_INTERMEDIATE_POSITION,
+) -> int:
+    """Map a slider position to the Elero command of the closest position.
 
-    0 = down, 25 = ventilation/tilt, 75 = intermediate, 100 = up.
+    0 = down, 100 = up, plus the ventilation/tilt and intermediate positions
+    of the cover (default 25 and 75). Halfway between two positions, the
+    lower one wins.
     """
-    if position <= 12:
-        return PAYLOAD_DOWN
-    if position <= 50:
-        return PAYLOAD_VENTILATION_POS_TILTING
-    if position <= 87:
-        return PAYLOAD_INTERMEDIATE_POS
-    return PAYLOAD_UP
+    targets = sorted(
+        [
+            (POSITION_CLOSED, PAYLOAD_DOWN),
+            (ventilation, PAYLOAD_VENTILATION_POS_TILTING),
+            (intermediate, PAYLOAD_INTERMEDIATE_POS),
+            (POSITION_OPEN, PAYLOAD_UP),
+        ],
+        key=lambda target: target[0],
+    )
+    return min(targets, key=lambda target: abs(target[0] - position))[1]
+
+
+def _with_positions(
+    state: tuple[bool | None, bool, bool, int | None, int | None],
+    ventilation: int,
+    intermediate: int,
+) -> tuple[bool | None, bool, bool, int | None, int | None]:
+    """Replace the default ventilation/intermediate position of a state.
+
+    Only the cover position changes; the tilt position keeps the defaults.
+    """
+    closed, opening, closing, position, tilt = state
+    if position == POSITION_TILT_VENTILATION:
+        position = ventilation
+    elif position == POSITION_INTERMEDIATE:
+        position = intermediate
+    return closed, opening, closing, position, tilt
 
 
 def tilt_to_payload(tilt_position: int) -> int:
@@ -280,6 +333,13 @@ async def async_setup_entry(
                 CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS
             ),
             supported_features=options[CONF_SUPPORTED_FEATURES],
+            ventilation_position=options.get(
+                CONF_VENTILATION_POSITION, DEFAULT_VENTILATION_POSITION
+            ),
+            intermediate_position=options.get(
+                CONF_INTERMEDIATE_POSITION, DEFAULT_INTERMEDIATE_POSITION
+            ),
+            tilt_step=options.get(CONF_TILT_STEP, DEFAULT_TILT_STEP),
         )
         runtime.covers[cover.channel] = cover
         covers.append(cover)
@@ -305,6 +365,9 @@ async def async_setup_entry(
             )
         )
     async_add_entities(covers)
+    async_get_current_platform().async_register_entity_service(
+        SERVICE_TILT_STEP, TILT_STEP_SCHEMA, "async_tilt_step"
+    )
     _async_start_polling(hass, entry, list(runtime.covers.values()))
 
 
@@ -369,6 +432,10 @@ class _EleroCommands(CoverEntity):
     2 seconds while they move (see EleroCover.request_fast_poll).
     """
 
+    _ventilation_position = DEFAULT_VENTILATION_POSITION
+    _intermediate_position = DEFAULT_INTERMEDIATE_POSITION
+    _tilt_step = DEFAULT_TILT_STEP
+
     def _send(self, payload: int) -> None:
         raise NotImplementedError
 
@@ -392,7 +459,13 @@ class _EleroCommands(CoverEntity):
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
         """Move the cover to the closest Elero position."""
-        await self._async_send(position_to_payload(kwargs[ATTR_POSITION]))
+        await self._async_send(
+            position_to_payload(
+                kwargs[ATTR_POSITION],
+                self._ventilation_position,
+                self._intermediate_position,
+            )
+        )
 
     async def async_open_cover_tilt(self, **kwargs: Any) -> None:
         """Move into the intermediate position."""
@@ -410,6 +483,23 @@ class _EleroCommands(CoverEntity):
         """Move the cover tilt to the closest Elero tilt position."""
         await self._async_send(tilt_to_payload(kwargs[ATTR_TILT_POSITION]))
 
+    async def async_tilt_step(
+        self, direction: str, duration: int | None = None
+    ) -> None:
+        """Move a little: UP or DOWN, then STOP after duration milliseconds.
+
+        Turns the slats of a venetian blind by a small step, like a short
+        press on the remote. The STOP goes out duration milliseconds after the
+        stick confirmed UP or DOWN, and before any waiting status query.
+        """
+        if duration is None:
+            duration = self._tilt_step
+        await self._async_send(
+            PAYLOAD_UP if direction == DIRECTION_UP else PAYLOAD_DOWN
+        )
+        await asyncio.sleep(duration / 1000)
+        await self._async_send(PAYLOAD_STOP)
+
 
 class EleroCover(_EleroCommands):
     """Representation of an Elero cover on one transmitter channel."""
@@ -425,10 +515,24 @@ class EleroCover(_EleroCommands):
         channel: int,
         elero_device_class: str,
         supported_features: list[str],
+        ventilation_position: int = DEFAULT_VENTILATION_POSITION,
+        intermediate_position: int = DEFAULT_INTERMEDIATE_POSITION,
+        tilt_step: int = DEFAULT_TILT_STEP,
     ) -> None:
         """Initialize the cover."""
         self._transmitter = transmitter
         self.channel = channel
+        self._ventilation_position = ventilation_position
+        self._intermediate_position = intermediate_position
+        self._tilt_step = tilt_step
+        self._state_map = {
+            status: _with_positions(state, ventilation_position, intermediate_position)
+            for status, state in STATE_MAP.items()
+        }
+        self._command_state = {
+            payload: _with_positions(state, ventilation_position, intermediate_position)
+            for payload, state in COMMAND_STATE.items()
+        }
         serial_number = transmitter.serial_number
         # Keep the legacy unique ID so existing entities are taken over.
         self._attr_unique_id = cover_unique_id(serial_number, channel)
@@ -567,7 +671,7 @@ class EleroCover(_EleroCommands):
 
     def apply_command_state(self, payload: int) -> None:
         """Set the optimistic state after a command."""
-        self._set_state(COMMAND_STATE[payload])
+        self._set_state(self._command_state[payload])
 
     def _set_state(
         self, state: tuple[bool | None, bool, bool, int | None, int | None]
@@ -597,8 +701,8 @@ class EleroCover(_EleroCommands):
             ATTR_CHANNELS: [self.channel],
             ATTR_ELERO_STATE: status,
         }
-        if status in STATE_MAP:
-            self._set_state(STATE_MAP[status])
+        if status in self._state_map:
+            self._set_state(self._state_map[status])
         else:
             self._set_unknown()
             if status in ERROR_STATES:

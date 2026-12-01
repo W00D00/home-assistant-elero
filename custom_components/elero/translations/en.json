@@ -83,7 +83,15 @@
           "name": "Name",
           "channel": "Channel",
           "device_class": "Type",
-          "supported_features": "Supported functions"
+          "supported_features": "Supported functions",
+          "ventilation_position": "Ventilation position",
+          "intermediate_position": "Intermediate position",
+          "tilt_step": "Tilt step time"
+        },
+        "data_description": {
+          "ventilation_position": "Position (%) shown for the programmed ventilation/tilting position; the position slider also uses it. The receiver only reports that it is there, not where it is.",
+          "intermediate_position": "Position (%) shown for the programmed intermediate position; the position slider also uses it.",
+          "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little."
         }
       },
       "edit_cover": {
@@ -97,7 +105,15 @@
         "data": {
           "name": "Name",
           "device_class": "Type",
-          "supported_features": "Supported functions"
+          "supported_features": "Supported functions",
+          "ventilation_position": "Ventilation position",
+          "intermediate_position": "Intermediate position",
+          "tilt_step": "Tilt step time"
+        },
+        "data_description": {
+          "ventilation_position": "Position (%) shown for the programmed ventilation/tilting position; the position slider also uses it. The receiver only reports that it is there, not where it is.",
+          "intermediate_position": "Position (%) shown for the programmed intermediate position; the position slider also uses it.",
+          "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little."
         }
       },
       "remove_covers": {
@@ -201,11 +217,17 @@
         "up": "Up",
         "down": "Down",
         "stop": "Stop",
-        "set_position": "Set position (0 down, 25 ventilation, 75 intermediate, 100 up)",
+        "set_position": "Set position (0 down, ventilation, intermediate, 100 up)",
         "open_tilt": "Open tilt (intermediate position)",
         "close_tilt": "Close tilt (ventilation position)",
         "stop_tilt": "Stop tilt",
         "set_tilt_position": "Set tilt position"
+      }
+    },
+    "direction": {
+      "options": {
+        "up": "Up",
+        "down": "Down"
       }
     }
   },
@@ -253,6 +275,22 @@
               "max_brightness": "Maximum brightness"
             }
           }
+        }
+      }
+    }
+  },
+  "services": {
+    "tilt_step": {
+      "name": "Tilt step",
+      "description": "Moves the cover a little: UP or DOWN, then STOP. Turns the slats of a venetian blind by a small step, like a short press on the remote.",
+      "fields": {
+        "direction": {
+          "name": "Direction",
+          "description": "Up or down."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Milliseconds between UP/DOWN and STOP. Without it, the tilt step time of the cover is used."
         }
       }
     }

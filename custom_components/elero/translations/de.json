@@ -83,7 +83,15 @@
           "name": "Name",
           "channel": "Kanal",
           "device_class": "Typ",
-          "supported_features": "Unterstützte Funktionen"
+          "supported_features": "Unterstützte Funktionen",
+          "ventilation_position": "Lüftungsposition",
+          "intermediate_position": "Zwischenposition",
+          "tilt_step": "Wendeschritt-Zeit"
+        },
+        "data_description": {
+          "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positionsregler nutzt sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
+          "intermediate_position": "Position (%), die für die programmierte Zwischenposition angezeigt wird; auch der Positionsregler nutzt sie.",
+          "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden."
         }
       },
       "edit_cover": {
@@ -97,7 +105,15 @@
         "data": {
           "name": "Name",
           "device_class": "Typ",
-          "supported_features": "Unterstützte Funktionen"
+          "supported_features": "Unterstützte Funktionen",
+          "ventilation_position": "Lüftungsposition",
+          "intermediate_position": "Zwischenposition",
+          "tilt_step": "Wendeschritt-Zeit"
+        },
+        "data_description": {
+          "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positionsregler nutzt sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
+          "intermediate_position": "Position (%), die für die programmierte Zwischenposition angezeigt wird; auch der Positionsregler nutzt sie.",
+          "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden."
         }
       },
       "remove_covers": {
@@ -201,11 +217,17 @@
         "up": "Auf",
         "down": "Ab",
         "stop": "Stopp",
-        "set_position": "Position setzen (0 ab, 25 Lüftung, 75 Zwischenposition, 100 auf)",
+        "set_position": "Position setzen (0 ab, Lüftung, Zwischenposition, 100 auf)",
         "open_tilt": "Lamellen öffnen (Zwischenposition)",
         "close_tilt": "Lamellen schließen (Lüftungsposition)",
         "stop_tilt": "Lamellen stoppen",
         "set_tilt_position": "Lamellenposition setzen"
+      }
+    },
+    "direction": {
+      "options": {
+        "up": "Auf",
+        "down": "Ab"
       }
     }
   },
@@ -253,6 +275,22 @@
               "max_brightness": "Maximale Helligkeit"
             }
           }
+        }
+      }
+    }
+  },
+  "services": {
+    "tilt_step": {
+      "name": "Wendeschritt",
+      "description": "Bewegt den Behang ein wenig: AUF oder AB, dann STOPP. Wendet die Lamellen einer Jalousie um einen kleinen Schritt, wie ein kurzer Tastendruck auf der Fernbedienung.",
+      "fields": {
+        "direction": {
+          "name": "Richtung",
+          "description": "Auf oder ab."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Millisekunden zwischen AUF/AB und STOPP. Ohne Angabe gilt die Wendeschritt-Zeit des Behangs."
         }
       }
     }

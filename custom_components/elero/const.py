@@ -43,6 +43,9 @@ CONF_YAML_IMPORTED = "yaml_imported"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_LIGHTS = "lights"
 CONF_DIMMABLE = "dimmable"
+CONF_VENTILATION_POSITION = "ventilation_position"
+CONF_INTERMEDIATE_POSITION = "intermediate_position"
+CONF_TILT_STEP = "tilt_step"
 
 # Seconds between two state polls of all receivers of a transmitter. Every
 # poll is a radio telegram to the receiver and its answer; the Elero radio is
@@ -51,6 +54,21 @@ CONF_DIMMABLE = "dimmable"
 DEFAULT_SCAN_INTERVAL = 60
 MIN_SCAN_INTERVAL = 15
 MAX_SCAN_INTERVAL = 3600
+
+# Cover position (%) shown for the programmed ventilation/tilting and
+# intermediate positions of a receiver. The receiver only reports that it is
+# in one of these positions, not where they are, so they are set per cover.
+DEFAULT_VENTILATION_POSITION = 25
+DEFAULT_INTERMEDIATE_POSITION = 75
+MIN_PROGRAMMED_POSITION = 1
+MAX_PROGRAMMED_POSITION = 99
+
+# Tilt step (slat step): milliseconds between UP or DOWN and the STOP that
+# follows it. The STOP is sent once the stick confirmed UP or DOWN, so the
+# real movement is a bit longer.
+DEFAULT_TILT_STEP = 20
+MIN_TILT_STEP = 0
+MAX_TILT_STEP = 10000
 
 CONNECTION_SERIAL = "serial"
 CONNECTION_REMOTE = "remote"

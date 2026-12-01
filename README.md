@@ -143,9 +143,32 @@ services → Elero → ⚙ Configure*). The menu shows:
   your receiver supports: for example, the tilt functions make sense for venetian
   blinds and for receivers that have an intermediate or ventilation position
   programmed.
+- *Ventilation position* (default 25 %) and *Intermediate position* (default
+  75 %): where the programmed ventilation/tilting and intermediate positions of
+  this receiver are, in percent (1–99, 0 = bottom, 100 = top). The receiver only
+  reports that it stopped in one of these positions, not where they are, so Home
+  Assistant shows the values you set here. The position slider uses them too, see
+  [Controlling a cover](#controlling-a-cover). Example: if the ventilation
+  position of a roller shutter is just below the top, set it to 90 %. Values set
+  here do not change the receiver; the positions themselves are still programmed
+  with the remote. Note: some motors (e.g. the tested elero RolTop JA Soft) report
+  "stopped in an undefined position" instead of "ventilation position" after the
+  ventilation command; Home Assistant then shows 50 %, as the receiver gives no
+  hint where it is.
+
+  How to find the value: call up the position (double press on the remote, or
+  the ventilation / intermediate command in Home Assistant) and estimate where
+  the cover stands between bottom (0 %) and top (100 %). Example: a 150 cm blind
+  lifted by about 15 cm is at 10 %; a blind that only opens its slats at the
+  bottom is at a few percent (e.g. 5 %). If you reprogram the position in the
+  motor with the remote later, change the value here as well, as Home Assistant
+  cannot read it from the motor. Leave the defaults if you do not need it.
+- *Tilt step time* (default 20 ms): the default length of the
+  [tilt step](#tilt-step-turning-the-slats-a-little) of this cover.
 
 **Change cover** first asks which cover (listed as *channel: name*), then lets you
-change its name, type and supported functions. The channel cannot be changed;
+change its name, type, supported functions, ventilation and intermediate
+position and tilt step time. The channel cannot be changed;
 remove the cover and add it again on the other channel instead.
 
 **Remove covers** removes the selected covers with their entities and devices.
@@ -289,7 +312,9 @@ The supported functions map to Elero commands like this:
 | Set tilt position  | `cover.set_cover_tilt_position` | 0–50: ventilation, 51–100: intermediate      |
 
 **Position slider** (*Set position*): the slider moves the cover to the closest
-Elero position:
+of its four Elero positions: 0 (down), the ventilation position, the intermediate
+position and 100 (up). Exactly halfway between two positions, the lower one wins.
+With the default ventilation (25 %) and intermediate (75 %) positions:
 
 | Slider value | Command                | Position shown afterwards |
 | ------------ | ---------------------- | ------------------------- |
@@ -298,9 +323,53 @@ Elero position:
 | 51–87        | intermediate           | 75                        |
 | 88–100       | up                     | 100                       |
 
+With the ventilation position set to 90 % and the intermediate position to 40 %
+(*Change cover*), it is 0–20 down, 21–65 intermediate, 66–95 ventilation and
+96–100 up.
+
 So to call up the ventilation position from an automation, use
-`cover.close_cover_tilt` or `cover.set_cover_position` with `position: 25`; for
-the intermediate position use `cover.open_cover_tilt` or `position: 75`.
+`cover.close_cover_tilt` or `cover.set_cover_position` with the ventilation
+position of the cover (25 by default); for the intermediate position use
+`cover.open_cover_tilt` or the intermediate position (75 by default). Elero
+groups always use the defaults 25 and 75.
+
+### Tilt step (turning the slats a little)
+
+On the hand-held remote, a short press turns the slats of a venetian blind by a
+small step. The action **Elero: Tilt step** (`elero.tilt_step`) does the same: it
+sends UP or DOWN and then STOP.
+
+```yaml
+action: elero.tilt_step
+target:
+  entity_id: cover.dining_room
+data:
+  direction: up       # or down
+  duration: 20        # optional, milliseconds
+```
+
+- *direction*: `up` or `down`.
+- *duration* (optional, 0–10000 ms): the time between UP/DOWN and STOP. Without
+  it, the *Tilt step time* of the cover is used (*Configure → Change cover*,
+  default 20 ms).
+
+The STOP is sent once the stick has confirmed UP or DOWN, plus the duration, and
+it goes before any status query waiting for the serial line. The radio round
+trip therefore adds to the movement: even with a duration of 0 the cover moves a
+little. The round trip varies from about 0.15 to 1 second per telegram, so the
+steps are not all exactly the same size. Try a few values to find the step you
+like; it depends on the motor. Measured on an elero RolTop JA Soft venetian
+blind: 0 ms barely moves the slats, 20 ms turns them a little, 150 ms noticeably
+and 300 ms opens them a lot.
+
+The step is not exactly the same as a short press on the remote: the remote
+sends a different radio telegram that the stick cannot send. Sending "button
+released" after UP (as for lights) does not work either; the tested motor then
+runs on to the top. The action also works for an Elero group (all its covers step together) and for any
+cover type, e.g. to move a roller shutter a few centimetres.
+
+Tip: to get buttons on a dashboard, create two scripts (one `up`, one `down`) or
+use a button card with `tap_action` calling `elero.tilt_step`.
 
 ### Cover state
 
@@ -313,13 +382,17 @@ positions:
 | -------------------------------------------- | ----------- | -------- | ---- |
 | Top end position                             | open        | 100      | 50   |
 | Bottom end position                          | closed      | 0        | 50   |
-| Intermediate position                        | open        | 75       | 75   |
-| Ventilation / tilt position                  | open        | 25       | 25   |
-| Top end position, tilted                     | open        | 25       | 25   |
-| Bottom end position, intermediate            | closed      | 75       | 75   |
+| Intermediate position                        | open        | 75*      | 75   |
+| Ventilation / tilt position                  | open        | 25*      | 25   |
+| Top end position, tilted                     | open        | 25*      | 25   |
+| Bottom end position, intermediate            | closed      | 75*      | 75   |
 | Moving up / down                             | opening / closing | 50 | 50   |
 | Stopped in between                           | open        | 50       | 50   |
 | Blocked, overheated, timeout, no information | unknown     | unknown  | unknown |
+
+\* The ventilation (25) and intermediate (75) positions are the defaults; each
+cover shows its own values if set with *Change cover*. The tilt position always
+uses 25 and 75.
 
 The cover also has the attributes `channels` (its channel, a list for groups)
 and `elero_state` (the raw Elero state).
