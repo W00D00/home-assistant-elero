@@ -10,8 +10,11 @@ rolling doors.
 - Set up in the Home Assistant UI, with automatic discovery of a plugged-in stick
 - USB stick or a stick on another machine over the network (ser2net)
 - Up, down, stop, intermediate position and ventilation / tilting position
+- A state sensor per cover with the raw Elero state (e.g. blocked, overheated)
+- Fast state updates while a cover moves, adjustable polling interval
 - Several sticks, so more than 15 channels
 - Automatic import of an existing YAML configuration from version 3.x
+- English, German and French texts; more languages are easy to add ([Translations](#translations))
 
 ---
 
@@ -20,11 +23,13 @@ rolling doors.
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Configuration](#configuration)
-- [Using the covers](#using-the-covers)
+- [Devices and entities](#devices-and-entities)
+- [Controlling a cover](#controlling-a-cover)
 - [Limitations](#limitations)
 - [Migration from version 3.x (YAML)](#migration-from-version-3x-yaml)
 - [Remote transmitter with ser2net](#remote-transmitter-with-ser2net)
 - [Issues and contribution](#issues-and-contribution)
+- [Translations](#translations)
 - [Development](#development)
 - [Contributors](#contributors)
 - [Changelog](CHANGELOG.md)
@@ -55,84 +60,283 @@ your Home Assistant configuration directory and restart Home Assistant.
 
 ## Configuration
 
-The integration is set up in the UI:
-**Settings → Devices & services → Add integration → Elero**.
-A plugged-in stick is also discovered automatically and offered on the integrations
-page.
+Everything is set up in the Home Assistant UI, no YAML is needed. This chapter
+goes through every screen and option. For a quick start: add the transmitter (1),
+create the covers (2), and you are done; the rest is optional.
 
-1. **Transmitter:** choose *USB / serial port* or *Network (ser2net)*.
-   - USB: select the serial port. Prefer the `/dev/serial/by-id/...` path, because
-     it does not change after a reboot. The serial number of the stick is detected
-     automatically.
-   - Network: enter `host:port` of the ser2net server and the serial number of the
-     stick (see [Remote transmitter with ser2net](#remote-transmitter-with-ser2net)).
-   - Optionally a cover is created for every channel that is taught to the stick.
-2. **Covers:** open *Configure* on the transmitter entry and choose *Add cover*.
-   Pick a channel (only taught, unused channels are offered), the type and the
-   supported functions. *Change cover* and *Remove covers* are in the same menu.
-3. **Elero groups (experimental):** in the same menu, *Add Elero group* combines two
-   or more covers of the same transmitter into one entity that sends **one** radio
-   telegram to all its channels. See [Limitations](#limitations) before you use it:
-   with the tested stick only one cover of the group moves. A Home Assistant
-   [cover group](https://www.home-assistant.io/integrations/group/) of the single
-   covers works reliably instead.
+### 1. Add the transmitter stick
 
-The connection of a transmitter (serial port or ser2net address) can be changed
-with *Reconfigure* on the transmitter entry. If a local stick moves to another port,
-the integration finds it again by its serial number.
+Open **Settings → Devices & services → Add integration → Elero** and choose how
+the stick is connected:
 
-### Devices and entities
+- **USB / serial port** (stick plugged into the Home Assistant machine):
+  - *Serial port*: pick the port from the list. Prefer the
+    `/dev/serial/by-id/...` path, because it does not change after a reboot or
+    when you plug in other USB devices. Elero sticks are listed first.
+  - *Serial number*: leave it empty, it is read from the stick. Fill it in only if
+    the form asks for it (the stick could not be detected automatically).
+- **Network (ser2net)** (stick plugged into another machine, see
+  [Remote transmitter with ser2net](#remote-transmitter-with-ser2net)):
+  - *Address*: `host:port` of the ser2net server, e.g. `192.168.1.10:20109`.
+  - *Serial number*: the serial number of the stick (the part after
+    `Transmitter_Stick_` in its `/dev/serial/by-id` name). It identifies the stick,
+    so it must be correct.
+- **Create a cover for every taught channel** (on by default): when the connection
+  test succeeds, a cover is created for every channel that is taught to the stick.
+  They are named *Channel 1*, *Channel 2*, ..., typed as roller shutters with
+  up, down and stop. Rename and change them afterwards (see below). Switch it off
+  to add the covers one by one yourself.
 
-Every transmitter is a device, and each cover and group is a device of its own,
-connected via the transmitter. A cover device has the cover entity and an
-*Elero state* sensor, so Home Assistant shows them as *Living room* and
-*Living room Elero state*. Rename a cover or group device, or give it an area, on
-its device page.
+Before the entry is created, the integration connects to the stick and reads its
+taught channels. If that fails, the form shows *Failed to connect to the
+transmitter stick*: check the port or address and that no other program (or a
+second ser2net client) uses the stick.
+
+**Automatic discovery:** a plugged-in stick (USB ID `0403:6001`, manufacturer
+*elero*) is discovered automatically. Home Assistant then shows *Elero
+Transmitter Stick found* on the integrations page; confirm it to set it up.
+
+Every stick can be added only once (it is identified by its serial number). With
+several sticks you get more than 15 channels: add each stick as its own
+transmitter.
+
+### 2. Covers
+
+A cover is one Elero receiver (motor) on one channel of the stick. Covers are
+managed with **Configure** on the transmitter entry (*Settings → Devices &
+services → Elero → ⚙ Configure*). The menu shows:
+
+| Menu item                 | Shown when                    |
+| ------------------------- | ----------------------------- |
+| Add cover                 | always                        |
+| Change cover              | at least one cover exists     |
+| Remove covers             | at least one cover exists     |
+| Add Elero group           | at least two covers exist     |
+| Change Elero group        | at least one group exists     |
+| Remove Elero groups       | at least one group exists     |
+| Polling interval          | always                        |
+
+**Add cover** asks for:
+
+- *Name*: the name of the cover device, e.g. *Living room*. The entity ID is made
+  from it (`cover.living_room`).
+- *Channel*: only channels that are taught to the stick and not used yet are
+  offered. If the stick could not be read, all channels 1 to 15 are offered. If
+  every channel is in use, the menu says *All channels of this transmitter are
+  already in use*.
+- *Type*: the kind of receiver. It sets the icon and the device class in Home
+  Assistant; it does not change how the receiver is controlled.
+
+  | Type              | Device class |
+  | ----------------- | ------------ |
+  | Venetian blind    | `blind`      |
+  | Roller shutter    | `shutter`    |
+  | Awning            | `awning`     |
+  | Interior shading  | `shade`      |
+  | Rolling door      | `garage`     |
+
+- *Supported functions*: which buttons and sliders the cover gets in Home
+  Assistant. Up, down and stop are selected by default. The functions are
+  described in [Controlling a cover](#controlling-a-cover). Select only the ones
+  your receiver supports: for example, the tilt functions make sense for venetian
+  blinds and for receivers that have an intermediate or ventilation position
+  programmed.
+
+**Change cover** first asks which cover (listed as *channel: name*), then lets you
+change its name, type and supported functions. The channel cannot be changed;
+remove the cover and add it again on the other channel instead.
+
+**Remove covers** removes the selected covers with their entities and devices.
+Elero groups keep their other covers; a group that would be left with fewer than
+two covers is removed as well.
+
+After every change in the *Configure* menu the transmitter is reloaded, so the
+change takes effect at once, without a restart of Home Assistant.
+
+### 3. Elero groups (experimental)
+
+*Add Elero group* combines two or more covers of the same transmitter into one
+entity that sends **one** radio telegram to all its channels, so they would move at
+exactly the same time. It asks for a name, the covers (at least two) and the
+supported functions. *Change Elero group* and *Remove Elero groups* are in the
+same menu.
+
+The state of a group is taken from its covers: it is opening or closing if any
+cover is, closed if all covers are, and its position is the average position of
+the covers. It is available as long as at least one cover is available. Its type
+is the type of its covers if they all have the same one.
+
+> **Note:** read [Limitations](#limitations) before you use Elero groups: with the
+> tested stick only one cover of the group moves. A Home Assistant
+> [cover group](https://www.home-assistant.io/integrations/group/) of the single
+> covers works reliably instead; its covers get one command each, a fraction of a
+> second apart.
+
+### 4. Polling interval
+
+*Configure → Polling interval* sets how often the state of every receiver is
+asked for: **60 seconds** by default, from 15 seconds to 1 hour (3600 seconds).
+
+Why polling is needed: Elero receivers never report a change on their own. The
+stick only answers when it is asked, so the integration asks every receiver of a
+transmitter for its state, one after another, once per interval. Every question is
+a radio telegram, and the Elero radio is designed for a few telegrams per hour per
+receiver, so do not poll more often than you need.
+
+What the interval affects: only changes that Home Assistant does not know about,
+i.e. a cover moved with a hand-held remote, a wall switch or the motor's own
+timer. Those show up at the next poll. Commands sent from Home Assistant are
+followed right away by the fast polling described below, whatever the interval is.
+
+### 5. Fast polling while a cover moves
+
+After a command from Home Assistant, the cover is asked for its state 2 seconds
+later, and then every 2 seconds for as long as it reports that it is moving. So the
+end position (top, bottom, intermediate, ventilation) shows up within a few
+seconds after the cover stops. The same happens when a normal poll finds a cover
+moving, e.g. because it was started with a remote. Fast polling stops when the
+cover reports a stop position, or after 60 fast polls (2 minutes). Nothing needs
+to be set up for this.
+
+### 6. Change the connection (Reconfigure)
+
+If the stick moves to another port or the ser2net server gets another address,
+open the three-dot menu (⋮) of the transmitter entry and choose **Reconfigure**.
+Pick or enter the new serial port, or the new address. The connection is tested
+before it is saved; a port that belongs to another stick is refused with *This port
+belongs to a different transmitter stick*. Covers, groups and settings are kept.
+
+A local stick is also found again automatically: if its configured port does not
+exist any more at startup, the integration looks for a stick with the same serial
+number on the other ports.
+
+### 7. Remove the integration or a device
+
+Deleting the transmitter entry removes all its covers, groups and sensors.
+A single cover or group is removed with *Configure → Remove covers / Remove Elero
+groups*. Devices that are no longer configured (e.g. left over after a change) can
+be deleted on their device page with *Delete*.
+
+## Devices and entities
+
+Every transmitter is a device, named *Elero Transmitter* followed by the serial
+number of the stick (model *Centero Transmitter Stick*). Each cover and each Elero group is a device of
+its own, connected via the transmitter, so you can give every cover its own area.
+A cover device has two entities:
+
+| Entity                         | Example                         | What it is                     |
+| ------------------------------ | ------------------------------- | ------------------------------ |
+| Cover                          | `cover.living_room`             | controls the receiver          |
+| *Elero state* sensor           | `sensor.living_room_elero_state`| the raw state of the receiver  |
+
+Home Assistant shows them as *Living room* and *Living room Elero state*. Rename a
+cover or group device, or give it an area, on its device page; the name in
+*Configure → Change cover* is the one the device gets when it is created.
 
 Unique IDs are `<serial number>_<channel>` for covers (the same as in version 3.x),
 `<serial number>_group_<group id>` for groups and
 `<serial number>_<channel>_elero_state` for the state sensors.
 
-## Using the covers
+## Controlling a cover
 
-Cover types and their Home Assistant device classes:
+Elero receivers do not report or accept an exact position in percent. They know
+four positions: **top** (up), **bottom** (down), the **intermediate position** and
+the **ventilation / tilting position**. The last two are programmed into the
+receiver with the hand-held remote (see the manual of your motor); the stick can
+only call them up. On venetian blinds the ventilation position usually turns the
+slats; on roller shutters it opens the ventilation slits.
 
-| Elero type        | Device class |
-| ----------------- | ------------ |
-| Venetian blind    | `blind`      |
-| Roller shutter    | `shutter`    |
-| Awning            | `awning`     |
-| Interior shading  | `shade`      |
-| Rolling door      | `garage`     |
+The supported functions map to Elero commands like this:
 
-Supported functions you can enable per cover:
+| Function           | Home Assistant action      | Elero command                                     |
+| ------------------ | -------------------------- | ------------------------------------------------- |
+| Up                 | `cover.open_cover`         | up (to the top end position)                      |
+| Down               | `cover.close_cover`        | down (to the bottom end position)                 |
+| Stop               | `cover.stop_cover`         | stop                                              |
+| Set position       | `cover.set_cover_position` | the closest fixed position, see below             |
+| Open tilt          | `cover.open_cover_tilt`    | intermediate position                             |
+| Close tilt         | `cover.close_cover_tilt`   | ventilation / tilting position                    |
+| Stop tilt          | `cover.stop_cover_tilt`    | stop                                              |
+| Set tilt position  | `cover.set_cover_tilt_position` | 0–50: ventilation, 51–100: intermediate      |
 
-| Function            | Elero command                                                    |
-| ------------------- | ---------------------------------------------------------------- |
-| Up / Down / Stop    | up / down / stop                                                 |
-| Set position        | slider: 0 down, 25 ventilation, 75 intermediate, 100 up          |
-| Open tilt           | intermediate position                                            |
-| Close tilt          | ventilation / tilting position                                   |
-| Stop tilt           | stop                                                             |
-| Set tilt position   | slider: up to 50 ventilation, above 50 intermediate              |
+**Position slider** (*Set position*): the slider moves the cover to the closest
+Elero position:
 
-Elero receivers only know these fixed positions, so a position slider moves to the
-closest one. The state of a cover is the standard Home Assistant cover state
-(`open`, `closed`, `opening`, `closing`). The raw Elero state (e.g. top,
-intermediate, ventilation, blocking, overheated) is shown by the *Elero state*
-sensor of the cover (`sensor.<cover>_elero_state`) and is also in the
-`elero_state` attribute of the cover.
+| Slider value | Command                | Position shown afterwards |
+| ------------ | ---------------------- | ------------------------- |
+| 0–12         | down                   | 0                         |
+| 13–50        | ventilation / tilting  | 25                        |
+| 51–87        | intermediate           | 75                        |
+| 88–100       | up                     | 100                       |
 
-The receivers of a transmitter are polled for their state one after another, every
-60 seconds by default. After a command, or when a receiver reports that it is
-moving (also when moved by a remote), it is polled every 2 seconds until it stops,
-so the end position shows up within seconds.
+So to call up the ventilation position from an automation, use
+`cover.close_cover_tilt` or `cover.set_cover_position` with `position: 25`; for
+the intermediate position use `cover.open_cover_tilt` or `position: 75`.
 
-The polling interval (15 seconds to 1 hour) is set with *Configure* →
-*Polling interval* on the transmitter entry. The receivers do not report changes
-on their own, so a cover moved with a remote shows up at the next poll. Every
-poll is a radio telegram, and the Elero radio is designed for a few telegrams per
-hour, so keep the interval long unless you need remote changes to show up faster.
+### Cover state
+
+The cover entity has the standard Home Assistant states `open`, `closed`,
+`opening` and `closing`. Right after a command the expected state is shown
+(e.g. *opening*), and it is corrected by the answer of the receiver. The reported
+positions:
+
+| Elero state                                  | Cover state | Position | Tilt |
+| -------------------------------------------- | ----------- | -------- | ---- |
+| Top end position                             | open        | 100      | 50   |
+| Bottom end position                          | closed      | 0        | 50   |
+| Intermediate position                        | open        | 75       | 75   |
+| Ventilation / tilt position                  | open        | 25       | 25   |
+| Top end position, tilted                     | open        | 25       | 25   |
+| Bottom end position, intermediate            | closed      | 75       | 75   |
+| Moving up / down                             | opening / closing | 50 | 50   |
+| Stopped in between                           | open        | 50       | 50   |
+| Blocked, overheated, timeout, no information | unknown     | unknown  | unknown |
+
+The cover also has the attributes `channels` (its channel, a list for groups)
+and `elero_state` (the raw Elero state).
+
+A cover is **unavailable** when the stick is not connected, when its channel is not
+taught to the stick, or when the receiver did not answer the last poll or command
+(three attempts, two seconds each). It becomes available again at the next
+successful poll. Blocked, overheated and timeout answers are also written to the
+log as errors.
+
+### Elero state sensor
+
+The *Elero state* sensor shows the raw state the receiver reported, which is more
+detailed than the cover state. Its possible values:
+
+| Value (translated name)             | Meaning                                              |
+| ----------------------------------- | ---------------------------------------------------- |
+| `top` (Top end position)            | fully up                                             |
+| `bottom` (Bottom end position)      | fully down                                           |
+| `intermediate` (Intermediate position) | stopped in the programmed intermediate position   |
+| `ventilation` (Ventilation / tilt position) | stopped in the programmed ventilation / tilt position |
+| `top_tilt` (Top end position, tilted) | at the top, slats tilted                           |
+| `bottom_intermediate` (Bottom end position, intermediate) | at the bottom, in intermediate position |
+| `moving_up`, `moving_down`          | moving                                               |
+| `stopped` (Stopped in between)      | stopped somewhere in between                         |
+| `blocking` (Blocked)                | the motor is blocked by an obstacle                  |
+| `overheated` (Overheated)           | the motor is overheated, wait until it cools down    |
+| `timeout` (Timeout)                 | the motor ran too long                               |
+| `switched_on`, `switched_off`       | answer of a switching receiver (e.g. a light)        |
+| `no_information` (No information)   | the receiver has no state to report                  |
+
+As it is an enum sensor, its values can be used directly in automations, for
+example to get a notification when a cover is blocked:
+
+```yaml
+automation:
+  - alias: "Notify when a cover is blocked"
+    triggers:
+      - trigger: state
+        entity_id: sensor.living_room_elero_state
+        to: blocking
+    actions:
+      - action: notify.notify
+        data:
+          message: "The living room blind is blocked."
+```
 
 Example automation that moves a cover into the intermediate position:
 
@@ -147,6 +351,29 @@ automation:
         target:
           entity_id: cover.living_room
 ```
+
+### Connection problems
+
+Every command is tried up to three times. If the serial port or the ser2net
+connection is lost, the integration reconnects by itself. If the stick cannot be
+reached when Home Assistant starts, Home Assistant retries the setup of the
+transmitter in the background until the stick is back; its covers are unavailable
+meanwhile.
+
+For a closer look, enable debug logging (*Settings → Devices & services → Elero →
+⋮ → Enable debug logging*): every telegram is logged with the command, the raw
+bytes, the answer and the attempt number.
+
+### Repair notices
+
+The integration may create these notices under *Settings → System → Repairs*:
+
+- **Elero YAML configuration is deprecated**: the YAML configuration of
+  version 3.x has been imported. Remove the `elero:` section and the covers with
+  `platform: elero` from `configuration.yaml` and restart Home Assistant.
+- **Elero YAML configuration could not be fully imported**: lists the
+  transmitters and covers that could not be imported. See
+  [Migration from version 3.x](#migration-from-version-3x-yaml).
 
 ## Limitations
 
@@ -187,7 +414,7 @@ Changes compared to version 3.x:
 - The former extra states `intermediate`, `stopped`, `ventilation/tilt` and
   `undefined` are no longer used as entity state; the raw Elero state is still in
   the `elero_state` attribute.
-- The device classes are more specific (see [Using the covers](#using-the-covers));
+- The device classes are more specific (see [Controlling a cover](#controlling-a-cover));
   before, everything except rolling doors was `window`.
 - The `ELERO_DEVICE` / `ELERO_SERIAL_NUMBER` environment variables are no longer
   read; select the port in the UI instead.
@@ -296,6 +523,34 @@ Enable debug logging*).
 
 Pull requests are welcome. For a larger change, please open an issue first so we can
 discuss it. Keep a pull request to one topic, and squash "fix typo" style commits.
+
+## Translations
+
+The texts of the setup screens, the *Configure* menu, the repair notices and the
+*Elero state* sensor are translated. Shipped languages: English, German, French
+and partly Hungarian (only the state sensor). Home Assistant picks the language of
+the user's profile; strings that are missing in a translation are shown in English.
+
+To add or complete a language:
+
+1. Copy `custom_components/elero/translations/en.json` to `<language>.json` in the
+   same folder, using the Home Assistant language code, e.g. `nl.json`, `it.json`
+   or `pt-BR.json`.
+2. Translate only the values (the text after the colon). Keep the keys, the
+   structure and the placeholders in braces, such as `{serial_number}`,
+   `{device_path}`, `{channel}`, `{domain}` and `{problems}`, unchanged.
+   Markdown like `` `{domain}:` `` should stay as well.
+3. You may leave out strings you do not want to translate; they fall back to
+   English.
+4. Run the tests (see [Development](#development)). `tests/test_translations.py`
+   checks every translation: no unknown keys, no empty strings and the same
+   placeholders as in English. To require a complete translation, add its file
+   name to `COMPLETE` in that test.
+5. Restart Home Assistant (translations are loaded at startup) and open a pull
+   request.
+
+When a text in `en.json` changes or a new one is added, the other translations
+should be updated in the same pull request if possible.
 
 ## Development
 

@@ -2,6 +2,7 @@
 
 Notable changes of each version. Newer versions are on top.
 
+* 4.4.1 - December 1, 2026 - The README describes every feature in detail (setup, *Configure* menu, polling, fast polling, cover and sensor states, repair notices) and how to add a translation; no code changes
 * 4.4.0 - December 1, 2026 - French translation (based on the one in [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async) by [Mark Oberholzer](https://github.com/markoberholzer-es), completed for all current texts); a test keeps the translations in line with the English texts
 * 4.3.0 - December 1, 2026 - One polling cycle per transmitter instead of one per cover, every 60 seconds by default instead of 15 (less radio traffic), adjustable with *Configure* → *Polling interval*; covers are no longer polled right after a command but 2 seconds later (ideas from [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async) by [Mark Oberholzer](https://github.com/markoberholzer-es) and the fork of [BayerSe](https://github.com/BayerSe), issues [#5](https://github.com/W00D00/home-assistant-elero/issues/5) and [#48](https://github.com/W00D00/home-assistant-elero/issues/48))
 * 4.2.0 - December 1, 2026 - Moving receivers are polled every 2 seconds until they stop, so the end position shows up within seconds (idea from [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async) by [Mark Oberholzer](https://github.com/markoberholzer-es)); contributors listed in the README
