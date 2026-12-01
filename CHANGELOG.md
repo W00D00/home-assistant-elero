@@ -2,7 +2,7 @@
 
 Notable changes of each version. Newer versions are on top.
 
-* 4.2.0 - Unreleased - Moving receivers are polled every 2 seconds until they stop, so the end position shows up within seconds (idea from [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async) by [Mark Oberholzer](https://github.com/markoberholzer-es)); contributors listed in the README
+* 4.2.0 - December 1, 2026 - Moving receivers are polled every 2 seconds until they stop, so the end position shows up within seconds (idea from [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async) by [Mark Oberholzer](https://github.com/markoberholzer-es)); contributors listed in the README
 * 4.1.0 - December 1, 2026 - An *Elero state* sensor per cover showing the raw receiver state (e.g. ventilation, intermediate, blocking), a device per cover and group connected via the transmitter, so entity names no longer start with "Elero"
 * 4.0.0 - December 1, 2026 - Configuration via the UI ([r00tat](https://github.com/r00tat)) (config flow with USB discovery), covers and experimental Elero groups (one unconfirmed telegram per group command; the tested stick moves only the highest channel) managed in the options of the transmitter, one device per transmitter, automatic import of the YAML configuration, tests
 * 3.3.1 - March 11, 2024 [Fix Deprecated Constant Usage](https://github.com/W00D00/home-assistant-elero/pull/45)
