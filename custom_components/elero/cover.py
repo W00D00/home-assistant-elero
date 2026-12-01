@@ -124,18 +124,10 @@ POSITION_OPEN = 100
 SERVICE_TILT_STEP = "tilt_step"
 ATTR_DIRECTION = "direction"
 ATTR_DURATION = "duration"
-ATTR_METHOD = "method"
 DIRECTION_UP = "up"
 DIRECTION_DOWN = "down"
-# stop: UP/DOWN, then STOP. release: UP/DOWN, then "button released", like a
-# short press on a hand-held remote.
-METHOD_STOP = "stop"
-METHOD_RELEASE = "release"
 TILT_STEP_SCHEMA = {
     vol.Required(ATTR_DIRECTION): vol.In([DIRECTION_UP, DIRECTION_DOWN]),
-    vol.Optional(ATTR_METHOD, default=METHOD_STOP): vol.In(
-        [METHOD_STOP, METHOD_RELEASE]
-    ),
     vol.Optional(ATTR_DURATION): vol.All(
         vol.Coerce(int), vol.Range(min=MIN_TILT_STEP, max=MAX_TILT_STEP)
     ),
@@ -491,21 +483,14 @@ class _EleroCommands(CoverEntity):
         """Move the cover tilt to the closest Elero tilt position."""
         await self._async_send(tilt_to_payload(kwargs[ATTR_TILT_POSITION]))
 
-    def _release(self) -> None:
-        raise NotImplementedError
-
     async def async_tilt_step(
-        self,
-        direction: str,
-        duration: int | None = None,
-        method: str = METHOD_STOP,
+        self, direction: str, duration: int | None = None
     ) -> None:
-        """Move a little: UP or DOWN, then STOP or "button released".
+        """Move a little: UP or DOWN, then STOP after duration milliseconds.
 
         Turns the slats of a venetian blind by a small step, like a short
-        press on the remote. The second telegram goes out duration
-        milliseconds after the stick confirmed UP or DOWN; a STOP goes before
-        any waiting status query.
+        press on the remote. The STOP goes out duration milliseconds after the
+        stick confirmed UP or DOWN, and before any waiting status query.
         """
         if duration is None:
             duration = self._tilt_step
@@ -513,10 +498,7 @@ class _EleroCommands(CoverEntity):
             PAYLOAD_UP if direction == DIRECTION_UP else PAYLOAD_DOWN
         )
         await asyncio.sleep(duration / 1000)
-        if method == METHOD_RELEASE:
-            await self.hass.async_add_executor_job(self._release)
-        else:
-            await self._async_send(PAYLOAD_STOP)
+        await self._async_send(PAYLOAD_STOP)
 
 
 class EleroCover(_EleroCommands):
@@ -683,13 +665,6 @@ class EleroCover(_EleroCommands):
         # poll budget, and as long as it reports moving.
         self.request_fast_poll(moving=True, restart=True)
 
-    def _release(self) -> None:
-        """Send "button released" after UP or DOWN."""
-        try:
-            self._transmitter.button_released(self.channel)
-        except EleroError as err:
-            raise HomeAssistantError(str(err)) from err
-
     def mark_unreachable(self) -> None:
         """Mark the receiver as not answering until the next successful poll."""
         self._reachable = False
@@ -833,13 +808,6 @@ class EleroGroupCover(_EleroCommands):
         self._attr_current_cover_tilt_position = (
             round(sum(tilts) / len(tilts)) if tilts else None
         )
-
-    def _release(self) -> None:
-        """Send "button released" to all member channels."""
-        try:
-            self._transmitter.button_released(self.channels)
-        except EleroError as err:
-            raise HomeAssistantError(str(err)) from err
 
     def _send(self, payload: int) -> None:
         """Send one command to all member channels."""

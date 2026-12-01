@@ -229,12 +229,6 @@
         "up": "Auf",
         "down": "Ab"
       }
-    },
-    "method": {
-      "options": {
-        "stop": "Stopp",
-        "release": "Taste losgelassen"
-      }
     }
   },
   "issues": {
@@ -293,10 +287,6 @@
         "direction": {
           "name": "Richtung",
           "description": "Auf oder ab."
-        },
-        "method": {
-          "name": "Methode",
-          "description": "stop: AUF/AB, dann STOPP. release: AUF/AB, dann „Taste losgelassen“, wie ein kurzer Tastendruck auf der Handsender-Fernbedienung (experimentell)."
         },
         "duration": {
           "name": "Dauer",
