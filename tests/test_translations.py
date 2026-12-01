@@ -27,9 +27,9 @@ def _load(name: str) -> dict[str, str]:
 
 
 LANGUAGES = sorted(p.name for p in TRANSLATIONS.glob("*.json") if p.name != "en.json")
-# Translations that must cover every English string. The others (hu.json only
-# translates the state sensor) fall back to English for the missing ones.
-COMPLETE = ["de.json", "fr.json"]
+# Translations that must cover every English string. Any other translation
+# falls back to English for the missing ones.
+COMPLETE = ["de.json", "fr.json", "hu.json"]
 
 
 def test_french_translation_exists() -> None:

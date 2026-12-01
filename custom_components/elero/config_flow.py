@@ -609,10 +609,10 @@ def _cover_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
 
 
 class EleroOptionsFlow(OptionsFlow):
-    """Manage the covers and Elero groups of a transmitter.
+    """Manage the covers, Elero groups and lights of a transmitter.
 
-    All covers and groups are entities of the one transmitter device. The
-    entry is reloaded when the options change.
+    Each cover, group and light is a device of its own, connected via the
+    transmitter device. The entry is reloaded when the options change.
     """
 
     def __init__(self) -> None:

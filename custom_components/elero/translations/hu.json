@@ -1,4 +1,246 @@
 {
+  "config": {
+    "flow_title": "Elero adó {serial_number}",
+    "step": {
+      "user": {
+        "title": "Elero adó stick",
+        "description": "Hogyan csatlakozik az Elero Centero adó stick?",
+        "menu_options": {
+          "serial": "USB / soros port",
+          "remote": "Hálózat (ser2net)"
+        }
+      },
+      "serial": {
+        "title": "USB adó stick",
+        "data": {
+          "device_path": "Soros port",
+          "serial_number": "Sorozatszám",
+          "add_channels": "Redőny létrehozása minden betanított csatornához"
+        },
+        "data_description": {
+          "device_path": "Lehetőleg a /dev/serial/by-id útvonalat használd, mert az újraindítás után sem változik.",
+          "serial_number": "Csak akkor kell megadni, ha a stick nem ismerhető fel automatikusan."
+        }
+      },
+      "remote": {
+        "title": "Hálózati adó stick",
+        "data": {
+          "address": "Cím",
+          "serial_number": "Sorozatszám",
+          "add_channels": "Redőny létrehozása minden betanított csatornához"
+        },
+        "data_description": {
+          "address": "A ser2net szerver host:port címe, pl. 192.168.1.10:2000."
+        }
+      },
+      "usb_confirm": {
+        "title": "Elero adó stick található",
+        "description": "Beállítod a(z) {serial_number} Elero adó sticket ezen a porton: {device_path}?",
+        "data": {
+          "add_channels": "Redőny létrehozása minden betanított csatornához"
+        }
+      },
+      "reconfigure": {
+        "title": "Kapcsolat módosítása",
+        "data": {
+          "device_path": "Soros port",
+          "address": "Cím"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nem sikerült csatlakozni az adó stickhez.",
+      "serial_number_required": "A sorozatszám nem ismerhető fel, kérlek, add meg.",
+      "wrong_stick": "Ez a port egy másik adó stické (más a sorozatszáma)."
+    },
+    "abort": {
+      "already_configured": "Ez az adó stick már be van állítva.",
+      "no_serial_number": "A felfedezett eszköznek nincs sorozatszáma.",
+      "reconfigure_successful": "A kapcsolat módosítva."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Redőnyök, csoportok és lámpák",
+        "description": "Minden redőny, Elero csoport és lámpa önálló eszköz, amely az adón keresztül csatlakozik.",
+        "menu_options": {
+          "add_cover": "Redőny hozzáadása",
+          "edit_cover": "Redőny módosítása",
+          "remove_covers": "Redőnyök eltávolítása",
+          "add_group": "Elero csoport hozzáadása",
+          "edit_group": "Elero csoport módosítása",
+          "remove_groups": "Elero csoportok eltávolítása",
+          "add_light": "Lámpa hozzáadása",
+          "edit_light": "Lámpa módosítása",
+          "remove_lights": "Lámpák eltávolítása",
+          "polling": "Lekérdezési időköz"
+        }
+      },
+      "add_cover": {
+        "title": "Redőny hozzáadása",
+        "data": {
+          "name": "Név",
+          "channel": "Csatorna",
+          "device_class": "Típus",
+          "supported_features": "Támogatott funkciók",
+          "ventilation_position": "Szellőztető pozíció",
+          "intermediate_position": "Köztes pozíció",
+          "tilt_step": "Lamella léptetés ideje"
+        },
+        "data_description": {
+          "ventilation_position": "A beprogramozott szellőztető/lamella pozícióhoz mutatott helyzet (%); a pozíció csúszka is ezt használja. A vevő csak azt jelzi, hogy ott van, azt nem, hogy hol.",
+          "intermediate_position": "A beprogramozott köztes pozícióhoz mutatott helyzet (%); a pozíció csúszka is ezt használja.",
+          "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához."
+        }
+      },
+      "edit_cover": {
+        "title": "Redőny módosítása",
+        "data": {
+          "channel": "Redőny"
+        }
+      },
+      "cover_details": {
+        "title": "Redőny módosítása ({channel}. csatorna)",
+        "data": {
+          "name": "Név",
+          "device_class": "Típus",
+          "supported_features": "Támogatott funkciók",
+          "ventilation_position": "Szellőztető pozíció",
+          "intermediate_position": "Köztes pozíció",
+          "tilt_step": "Lamella léptetés ideje"
+        },
+        "data_description": {
+          "ventilation_position": "A beprogramozott szellőztető/lamella pozícióhoz mutatott helyzet (%); a pozíció csúszka is ezt használja. A vevő csak azt jelzi, hogy ott van, azt nem, hogy hol.",
+          "intermediate_position": "A beprogramozott köztes pozícióhoz mutatott helyzet (%); a pozíció csúszka is ezt használja.",
+          "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához."
+        }
+      },
+      "remove_covers": {
+        "title": "Redőnyök eltávolítása",
+        "description": "A kiválasztott redőnyök entitásai törlődnek. A csoportokban a többi redőny megmarad.",
+        "data": {
+          "channels": "Redőnyök"
+        }
+      },
+      "add_group": {
+        "title": "Elero csoport hozzáadása",
+        "description": "Az Elero csoport egyetlen rádióparancsot küld az összes kiválasztott csatornának, így a redőnyök egyszerre mozognak. Kísérleti: egyes vevők nem reagálnak megbízhatóan a csoportparancsokra.",
+        "data": {
+          "name": "Név",
+          "channels": "Redőnyök",
+          "supported_features": "Támogatott funkciók"
+        }
+      },
+      "edit_group": {
+        "title": "Elero csoport módosítása",
+        "data": {
+          "id": "Csoport"
+        }
+      },
+      "group_details": {
+        "title": "Elero csoport módosítása",
+        "data": {
+          "name": "Név",
+          "channels": "Redőnyök",
+          "supported_features": "Támogatott funkciók"
+        }
+      },
+      "remove_groups": {
+        "title": "Elero csoportok eltávolítása",
+        "data": {
+          "groups": "Csoportok"
+        }
+      },
+      "add_light": {
+        "title": "Lámpa hozzáadása",
+        "description": "Lámpa az Elero kapcsoló vagy dimmelő vevője (pl. világításkapcsoló vagy dimmer aktor). A bekapcsolás rövid gombnyomásként FEL parancsot küld, a kikapcsolás STOP parancsot. Valódi eszközzel még nem teszteltük, kérlek, írd meg a tapasztalataidat.",
+        "data": {
+          "name": "Név",
+          "channel": "Csatorna",
+          "dimmable": "Dimmelhető"
+        },
+        "data_description": {
+          "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket."
+        }
+      },
+      "edit_light": {
+        "title": "Lámpa módosítása",
+        "data": {
+          "channel": "Lámpa"
+        }
+      },
+      "light_details": {
+        "title": "Lámpa módosítása ({channel}. csatorna)",
+        "data": {
+          "name": "Név",
+          "dimmable": "Dimmelhető"
+        },
+        "data_description": {
+          "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket."
+        }
+      },
+      "remove_lights": {
+        "title": "Lámpák eltávolítása",
+        "description": "A kiválasztott lámpák entitásai törlődnek.",
+        "data": {
+          "lights": "Lámpák"
+        }
+      },
+      "polling": {
+        "title": "Lekérdezési időköz",
+        "description": "Milyen gyakran kérdezzük le minden vevő állapotát. Minden lekérdezés egy rádiótávirat; a mozgó vevőket amúgy is 2 másodpercenként lekérdezzük, így a hosszabb időköz csak a távirányítóval végzett változások megjelenését késlelteti.",
+        "data": {
+          "scan_interval": "Lekérdezési időköz"
+        }
+      }
+    },
+    "error": {
+      "select_two_channels": "Válassz ki legalább két redőnyt."
+    },
+    "abort": {
+      "no_free_channels": "Ennek az adónak már minden csatornája foglalt."
+    }
+  },
+  "selector": {
+    "device_class": {
+      "options": {
+        "awning": "Napellenző",
+        "interior_shading": "Belső árnyékoló",
+        "roller_shutter": "Redőny",
+        "rolling_door": "Gördülőkapu",
+        "venetian_blind": "Zsaluzia"
+      }
+    },
+    "supported_features": {
+      "options": {
+        "up": "Fel",
+        "down": "Le",
+        "stop": "Stop",
+        "set_position": "Pozíció beállítása (0 lent, szellőztető, köztes, 100 fent)",
+        "open_tilt": "Lamella nyitása (köztes pozíció)",
+        "close_tilt": "Lamella zárása (szellőztető pozíció)",
+        "stop_tilt": "Lamella megállítása",
+        "set_tilt_position": "Lamella pozíció beállítása"
+      }
+    },
+    "direction": {
+      "options": {
+        "up": "Fel",
+        "down": "Le"
+      }
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "Az Elero YAML konfiguráció elavult",
+      "description": "Az Elero adók és redőnyök a YAML-ből átkerültek a felhasználói felületre. A hiba megszüntetéséhez töröld a `{domain}:` részt és minden `platform: {domain}` redőnyt a configuration.yaml fájlból, majd indítsd újra a Home Assistantot."
+    },
+    "yaml_import_incomplete": {
+      "title": "Az Elero YAML konfiguráció nem importálható teljesen",
+      "description": "Az Elero YAML konfiguráció egyes részeit nem sikerült a felhasználói felületre importálni:\n\n{problems}\n\nJavítsd a hibát (például dugd be a sticket), és indítsd újra a Home Assistantot, vagy add hozzá a hiányzó adókat és redőnyöket a felhasználói felületen. A YAML konfigurációt még ne töröld."
+    }
+  },
   "entity": {
     "sensor": {
       "elero_state": {
@@ -33,6 +275,22 @@
               "max_brightness": "Maximális fényerő"
             }
           }
+        }
+      }
+    }
+  },
+  "services": {
+    "tilt_step": {
+      "name": "Lamella léptetés",
+      "description": "Kicsit elmozdítja a redőnyt: FEL vagy LE, majd STOP. Egy kis lépéssel elfordítja a zsaluzia lamelláit, mint a távirányító rövid megnyomása.",
+      "fields": {
+        "direction": {
+          "name": "Irány",
+          "description": "Fel vagy le."
+        },
+        "duration": {
+          "name": "Időtartam",
+          "description": "Ezredmásodpercek a FEL/LE és a STOP között. Ha nincs megadva, a redőny lamella léptetési ideje érvényes."
         }
       }
     }
