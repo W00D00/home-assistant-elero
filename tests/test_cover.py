@@ -240,7 +240,7 @@ async def test_polling_updates_state(
     # E.g. moved by a wall switch or a MultiTel2 remote.
     stick.status[1] = STATUS_MOVING_UP
     stick.status[2] = 0x06  # overheated
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
     await hass.async_block_till_done(wait_background_tasks=True)
 
     assert hass.states.get(LIVING_ROOM).state == CoverState.OPENING
@@ -296,7 +296,7 @@ async def test_group_follows_members(
     stick.status[1] = STATUS_BOTTOM
     stick.status[2] = STATUS_BOTTOM
 
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
     await hass.async_block_till_done(wait_background_tasks=True)
 
     group = hass.states.get(GROUP)

@@ -40,6 +40,15 @@ CONF_COVERS = "covers"
 CONF_GROUPS = "groups"
 CONF_GROUP_ID = "id"
 CONF_YAML_IMPORTED = "yaml_imported"
+CONF_SCAN_INTERVAL = "scan_interval"
+
+# Seconds between two state polls of all receivers of a transmitter. Every
+# poll is a radio telegram to the receiver and its answer; the Elero radio is
+# designed for a few telegrams per hour, so do not poll too often. Moving
+# receivers are polled faster anyway.
+DEFAULT_SCAN_INTERVAL = 60
+MIN_SCAN_INTERVAL = 15
+MAX_SCAN_INTERVAL = 3600
 
 CONNECTION_SERIAL = "serial"
 CONNECTION_REMOTE = "remote"

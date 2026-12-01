@@ -70,7 +70,8 @@
           "remove_covers": "Covers entfernen",
           "add_group": "Elero-Gruppe hinzufügen",
           "edit_group": "Elero-Gruppe ändern",
-          "remove_groups": "Elero-Gruppen entfernen"
+          "remove_groups": "Elero-Gruppen entfernen",
+          "polling": "Abfrageintervall"
         }
       },
       "add_cover": {
@@ -130,6 +131,13 @@
         "title": "Elero-Gruppen entfernen",
         "data": {
           "groups": "Gruppen"
+        }
+      },
+      "polling": {
+        "title": "Abfrageintervall",
+        "description": "Wie oft der Zustand jedes Empfängers abgefragt wird. Jede Abfrage ist ein Funktelegramm; fahrende Empfänger werden ohnehin alle 2 Sekunden abgefragt, ein längeres Intervall verzögert nur Änderungen über eine Fernbedienung.",
+        "data": {
+          "scan_interval": "Abfrageintervall"
         }
       }
     },

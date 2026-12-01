@@ -34,7 +34,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import slugify
 
 from .const import (
@@ -44,9 +44,11 @@ from .const import (
     CONF_CHANNELS,
     CONF_GROUP_ID,
     CONF_GROUPS,
+    CONF_SCAN_INTERVAL,
     CONF_SUPPORTED_FEATURES,
     CONF_TRANSMITTER_SERIAL_NUMBER,
     DEFAULT_ELERO_DEVICE_CLASS,
+    DEFAULT_SCAN_INTERVAL,
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
     MIN_CHANNEL,
@@ -301,6 +303,44 @@ async def async_setup_entry(
             )
         )
     async_add_entities(covers)
+    _async_start_polling(hass, entry, list(runtime.covers.values()))
+
+
+@callback
+def _async_start_polling(
+    hass: HomeAssistant, entry: EleroConfigEntry, covers: list[EleroCover]
+) -> None:
+    """Poll all covers of the transmitter one after another in one cycle.
+
+    One timer per transmitter instead of one per cover, so the polls do not
+    pile up on the one serial line and the radio traffic stays low.
+    """
+    interval = timedelta(
+        seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+    )
+    running = False
+
+    async def _async_poll(_now: datetime) -> None:
+        nonlocal running
+        if running:
+            return
+        running = True
+        try:
+            for cover in covers:
+                if cover.hass is not None and cover.entity_id is not None:
+                    await cover.async_update_ha_state(force_refresh=True)
+        finally:
+            running = False
+
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass,
+            _async_poll,
+            interval,
+            name=f"Elero transmitter {entry.title} polling",
+            cancel_on_shutdown=True,
+        )
+    )
 
 
 def entity_id_for(name: str) -> str:
@@ -319,11 +359,62 @@ def cover_device_info(
     return DeviceInfo(**receiver_device_info(unique_id, name, model))
 
 
-class EleroCover(CoverEntity):
+class _EleroCommands(CoverEntity):
+    """Cover services mapped to Elero commands.
+
+    The command is sent in the executor and the state is written right
+    after it. The receivers are polled 2 seconds after a command, and every
+    2 seconds while they move (see EleroCover.request_fast_poll).
+    """
+
+    def _send(self, payload: int) -> None:
+        raise NotImplementedError
+
+    async def _async_send(self, payload: int) -> None:
+        try:
+            await self.hass.async_add_executor_job(self._send, payload)
+        finally:
+            self.async_write_ha_state()
+
+    async def async_open_cover(self, **kwargs: Any) -> None:
+        """Open the cover."""
+        await self._async_send(PAYLOAD_UP)
+
+    async def async_close_cover(self, **kwargs: Any) -> None:
+        """Close the cover."""
+        await self._async_send(PAYLOAD_DOWN)
+
+    async def async_stop_cover(self, **kwargs: Any) -> None:
+        """Stop the cover."""
+        await self._async_send(PAYLOAD_STOP)
+
+    async def async_set_cover_position(self, **kwargs: Any) -> None:
+        """Move the cover to the closest Elero position."""
+        await self._async_send(position_to_payload(kwargs[ATTR_POSITION]))
+
+    async def async_open_cover_tilt(self, **kwargs: Any) -> None:
+        """Move into the intermediate position."""
+        await self._async_send(PAYLOAD_INTERMEDIATE_POS)
+
+    async def async_close_cover_tilt(self, **kwargs: Any) -> None:
+        """Move into the ventilation/tilting position."""
+        await self._async_send(PAYLOAD_VENTILATION_POS_TILTING)
+
+    async def async_stop_cover_tilt(self, **kwargs: Any) -> None:
+        """Stop the cover."""
+        await self._async_send(PAYLOAD_STOP)
+
+    async def async_set_cover_tilt_position(self, **kwargs: Any) -> None:
+        """Move the cover tilt to the closest Elero tilt position."""
+        await self._async_send(tilt_to_payload(kwargs[ATTR_TILT_POSITION]))
+
+
+class EleroCover(_EleroCommands):
     """Representation of an Elero cover on one transmitter channel."""
 
     _attr_has_entity_name = True
-    _attr_should_poll = True
+    # Polled by the shared cycle of the transmitter (see _async_start_polling).
+    _attr_should_poll = False
 
     def __init__(
         self,
@@ -463,10 +554,10 @@ class EleroCover(CoverEntity):
             self.schedule_update_ha_state()
             self._notify_state()
             raise HomeAssistantError(str(err)) from err
-        # A command gives a fresh fast poll budget. Home Assistant polls the
-        # entity right after the command, and a moving answer starts fast
-        # polling.
-        self.request_fast_poll(moving=False)
+        # The answer to a command may still show the old state, so the
+        # receiver is polled shortly after every command with a fresh fast
+        # poll budget, and as long as it reports moving.
+        self.request_fast_poll(moving=True, restart=True)
 
     def mark_unreachable(self) -> None:
         """Mark the receiver as not answering until the next successful poll."""
@@ -492,38 +583,6 @@ class EleroCover(CoverEntity):
         self._attr_is_closing = False
         self._attr_current_cover_position = None
         self._attr_current_cover_tilt_position = None
-
-    def open_cover(self, **kwargs: Any) -> None:
-        """Open the cover."""
-        self._send(PAYLOAD_UP)
-
-    def close_cover(self, **kwargs: Any) -> None:
-        """Close the cover."""
-        self._send(PAYLOAD_DOWN)
-
-    def stop_cover(self, **kwargs: Any) -> None:
-        """Stop the cover."""
-        self._send(PAYLOAD_STOP)
-
-    def set_cover_position(self, **kwargs: Any) -> None:
-        """Move the cover to the closest Elero position."""
-        self._send(position_to_payload(kwargs[ATTR_POSITION]))
-
-    def open_cover_tilt(self, **kwargs: Any) -> None:
-        """Move into the intermediate position."""
-        self._send(PAYLOAD_INTERMEDIATE_POS)
-
-    def close_cover_tilt(self, **kwargs: Any) -> None:
-        """Move into the ventilation/tilting position."""
-        self._send(PAYLOAD_VENTILATION_POS_TILTING)
-
-    def stop_cover_tilt(self, **kwargs: Any) -> None:
-        """Stop the cover."""
-        self._send(PAYLOAD_STOP)
-
-    def set_cover_tilt_position(self, **kwargs: Any) -> None:
-        """Move the cover tilt to the closest Elero position."""
-        self._send(tilt_to_payload(kwargs[ATTR_TILT_POSITION]))
 
     def response_handler(self, response: dict[str, Any]) -> None:
         """Handle a response of the transmitter for this channel.
@@ -554,7 +613,7 @@ class EleroCover(CoverEntity):
         self.request_fast_poll(moving=status in MOVING_STATES)
 
 
-class EleroGroupCover(CoverEntity):
+class EleroGroupCover(_EleroCommands):
     """Several Elero channels controlled with one radio telegram.
 
     Uses the channel bit mask of the "Easy Send" command, so all members move
@@ -663,35 +722,3 @@ class EleroGroupCover(CoverEntity):
             for member in self._members:
                 if member.hass is not None and member.entity_id is not None:
                     member.schedule_update_ha_state()
-
-    def open_cover(self, **kwargs: Any) -> None:
-        """Open all covers of the group."""
-        self._send(PAYLOAD_UP)
-
-    def close_cover(self, **kwargs: Any) -> None:
-        """Close all covers of the group."""
-        self._send(PAYLOAD_DOWN)
-
-    def stop_cover(self, **kwargs: Any) -> None:
-        """Stop all covers of the group."""
-        self._send(PAYLOAD_STOP)
-
-    def set_cover_position(self, **kwargs: Any) -> None:
-        """Move all covers to the closest Elero position."""
-        self._send(position_to_payload(kwargs[ATTR_POSITION]))
-
-    def open_cover_tilt(self, **kwargs: Any) -> None:
-        """Move all covers into the intermediate position."""
-        self._send(PAYLOAD_INTERMEDIATE_POS)
-
-    def close_cover_tilt(self, **kwargs: Any) -> None:
-        """Move all covers into the ventilation/tilting position."""
-        self._send(PAYLOAD_VENTILATION_POS_TILTING)
-
-    def stop_cover_tilt(self, **kwargs: Any) -> None:
-        """Stop all covers of the group."""
-        self._send(PAYLOAD_STOP)
-
-    def set_cover_tilt_position(self, **kwargs: Any) -> None:
-        """Move all covers to the closest Elero tilt position."""
-        self._send(tilt_to_payload(kwargs[ATTR_TILT_POSITION]))

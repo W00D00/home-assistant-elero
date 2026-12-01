@@ -19,6 +19,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -40,6 +43,7 @@ from .const import (
     CONF_GROUPS,
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
+    CONF_SCAN_INTERVAL,
     CONF_STOPBITS,
     CONF_SUPPORTED_FEATURES,
     CONF_TRANSMITTER_SERIAL_NUMBER,
@@ -50,12 +54,15 @@ from .const import (
     DEFAULT_BYTESIZE,
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_PARITY,
+    DEFAULT_SCAN_INTERVAL,
     DEFAULT_STOPBITS,
     DEFAULT_SUPPORTED_FEATURES,
     DOMAIN,
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
+    MAX_SCAN_INTERVAL,
     MIN_CHANNEL,
+    MIN_SCAN_INTERVAL,
     SUPPORTED_FEATURES,
 )
 from .transmitter import EleroError, list_serial_ports
@@ -101,13 +108,18 @@ def group_option(
 
 
 def entry_options(
-    covers: list[dict[str, Any]], groups: list[dict[str, Any]] | None = None
+    covers: list[dict[str, Any]],
+    groups: list[dict[str, Any]] | None = None,
+    scan_interval: int | None = None,
 ) -> dict[str, Any]:
     """Build the options of a config entry, covers sorted by channel."""
-    return {
+    options: dict[str, Any] = {
         CONF_COVERS: sorted(covers, key=lambda cover: cover[CONF_CHANNEL]),
         CONF_GROUPS: list(groups or []),
     }
+    if scan_interval is not None:
+        options[CONF_SCAN_INTERVAL] = scan_interval
+    return options
 
 
 def _serial_defaults() -> dict[str, Any]:
@@ -566,11 +578,40 @@ class EleroOptionsFlow(OptionsFlow):
             menu.append("add_group")
         if self._groups:
             menu += ["edit_group", "remove_groups"]
+        menu.append("polling")
         return self.async_show_menu(step_id="init", menu_options=menu)
 
     @callback
-    def _save(self) -> ConfigFlowResult:
-        return self.async_create_entry(data=entry_options(self._covers, self._groups))
+    def _save(self, scan_interval: int | None = None) -> ConfigFlowResult:
+        if scan_interval is None:
+            scan_interval = self.config_entry.options.get(CONF_SCAN_INTERVAL)
+        return self.async_create_entry(
+            data=entry_options(self._covers, self._groups, scan_interval)
+        )
+
+    async def async_step_polling(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Set how often the receivers are polled."""
+        if user_input is not None:
+            return self._save(int(user_input[CONF_SCAN_INTERVAL]))
+        current = self.config_entry.options.get(
+            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_SCAN_INTERVAL, default=current): NumberSelector(
+                    NumberSelectorConfig(
+                        min=MIN_SCAN_INTERVAL,
+                        max=MAX_SCAN_INTERVAL,
+                        step=1,
+                        unit_of_measurement="s",
+                        mode=NumberSelectorMode.BOX,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(step_id="polling", data_schema=schema)
 
     def _cover_choices(self) -> list[SelectOptionDict]:
         return [
