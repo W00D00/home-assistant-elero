@@ -38,9 +38,10 @@ from .const import (
     ATTR_ELERO_STATE,
     CONF_CHANNEL,
     CONF_DIMMABLE,
-    CONF_LIGHTS,
     CONF_SCAN_INTERVAL,
+    CONF_SUBENTRY_ID,
     DEFAULT_SCAN_INTERVAL,
+    entry_lights,
     light_model,
     light_unique_id,
     receiver_device_info,
@@ -100,18 +101,19 @@ async def async_setup_entry(
 ) -> None:
     """Set up the Elero lights of a transmitter."""
     transmitter = entry.runtime_data.transmitter
-    lights = [
-        EleroLight(
+    lights: list[EleroLight] = []
+    for options in entry_lights(entry):
+        light = EleroLight(
             transmitter,
             name=options[CONF_NAME],
             channel=options[CONF_CHANNEL],
             dimmable=options.get(CONF_DIMMABLE, False),
         )
-        for options in entry.options.get(CONF_LIGHTS, [])
-    ]
+        # Each light belongs to its subentry (see the cover platform).
+        async_add_entities([light], config_subentry_id=options[CONF_SUBENTRY_ID])
+        lights.append(light)
     if not lights:
         return
-    async_add_entities(lights)
     _async_start_polling(hass, entry, lights)
 
 
