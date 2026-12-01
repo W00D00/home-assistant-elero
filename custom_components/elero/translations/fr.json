@@ -1,0 +1,208 @@
+{
+  "config": {
+    "flow_title": "Émetteur Elero {serial_number}",
+    "step": {
+      "user": {
+        "title": "Clé émettrice Elero",
+        "description": "Comment la clé émettrice Elero Centero est-elle connectée ?",
+        "menu_options": {
+          "serial": "USB / port série",
+          "remote": "Réseau (ser2net)"
+        }
+      },
+      "serial": {
+        "title": "Clé émettrice USB",
+        "data": {
+          "device_path": "Port série",
+          "serial_number": "Numéro de série",
+          "add_channels": "Créer un volet pour chaque canal appris"
+        },
+        "data_description": {
+          "device_path": "Préférez le chemin /dev/serial/by-id, il ne change pas après un redémarrage.",
+          "serial_number": "Nécessaire uniquement si la clé n'est pas détectée automatiquement."
+        }
+      },
+      "remote": {
+        "title": "Clé émettrice réseau",
+        "data": {
+          "address": "Adresse",
+          "serial_number": "Numéro de série",
+          "add_channels": "Créer un volet pour chaque canal appris"
+        },
+        "data_description": {
+          "address": "hôte:port du serveur ser2net, par ex. 192.168.1.10:2000."
+        }
+      },
+      "usb_confirm": {
+        "title": "Clé émettrice Elero trouvée",
+        "description": "Configurer la clé émettrice Elero {serial_number} sur {device_path} ?",
+        "data": {
+          "add_channels": "Créer un volet pour chaque canal appris"
+        }
+      },
+      "reconfigure": {
+        "title": "Modifier la connexion",
+        "data": {
+          "device_path": "Port série",
+          "address": "Adresse"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de se connecter à la clé émettrice.",
+      "serial_number_required": "Le numéro de série n'a pas pu être détecté, veuillez le saisir.",
+      "wrong_stick": "Ce port appartient à une autre clé émettrice (autre numéro de série)."
+    },
+    "abort": {
+      "already_configured": "Cette clé émettrice est déjà configurée.",
+      "no_serial_number": "L'appareil découvert n'a pas de numéro de série.",
+      "reconfigure_successful": "La connexion a été modifiée."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Volets et groupes",
+        "description": "Tous les volets et groupes Elero sont des entités de l'appareil émetteur.",
+        "menu_options": {
+          "add_cover": "Ajouter un volet",
+          "edit_cover": "Modifier un volet",
+          "remove_covers": "Supprimer des volets",
+          "add_group": "Ajouter un groupe Elero",
+          "edit_group": "Modifier un groupe Elero",
+          "remove_groups": "Supprimer des groupes Elero",
+          "polling": "Intervalle d'interrogation"
+        }
+      },
+      "add_cover": {
+        "title": "Ajouter un volet",
+        "data": {
+          "name": "Nom",
+          "channel": "Canal",
+          "device_class": "Type",
+          "supported_features": "Fonctionnalités prises en charge"
+        }
+      },
+      "edit_cover": {
+        "title": "Modifier un volet",
+        "data": {
+          "channel": "Volet"
+        }
+      },
+      "cover_details": {
+        "title": "Modifier un volet (canal {channel})",
+        "data": {
+          "name": "Nom",
+          "device_class": "Type",
+          "supported_features": "Fonctionnalités prises en charge"
+        }
+      },
+      "remove_covers": {
+        "title": "Supprimer des volets",
+        "description": "Les entités des volets sélectionnés sont supprimées. Les groupes conservent leurs autres volets.",
+        "data": {
+          "channels": "Volets"
+        }
+      },
+      "add_group": {
+        "title": "Ajouter un groupe Elero",
+        "description": "Un groupe Elero envoie une seule commande radio à tous les canaux sélectionnés, les volets bougent donc en même temps. Expérimental : certains récepteurs peuvent ne pas réagir de façon fiable aux commandes de groupe.",
+        "data": {
+          "name": "Nom",
+          "channels": "Volets",
+          "supported_features": "Fonctionnalités prises en charge"
+        }
+      },
+      "edit_group": {
+        "title": "Modifier un groupe Elero",
+        "data": {
+          "id": "Groupe"
+        }
+      },
+      "group_details": {
+        "title": "Modifier un groupe Elero",
+        "data": {
+          "name": "Nom",
+          "channels": "Volets",
+          "supported_features": "Fonctionnalités prises en charge"
+        }
+      },
+      "remove_groups": {
+        "title": "Supprimer des groupes Elero",
+        "data": {
+          "groups": "Groupes"
+        }
+      },
+      "polling": {
+        "title": "Intervalle d'interrogation",
+        "description": "Fréquence à laquelle l'état de chaque récepteur est demandé. Chaque interrogation est un télégramme radio ; les récepteurs en mouvement sont de toute façon interrogés toutes les 2 secondes, un intervalle plus long ne fait donc que retarder l'affichage des changements effectués avec une télécommande.",
+        "data": {
+          "scan_interval": "Intervalle d'interrogation"
+        }
+      }
+    },
+    "error": {
+      "select_two_channels": "Sélectionnez au moins deux volets."
+    },
+    "abort": {
+      "no_free_channels": "Tous les canaux de cet émetteur sont déjà utilisés."
+    }
+  },
+  "selector": {
+    "device_class": {
+      "options": {
+        "awning": "Store banne",
+        "interior_shading": "Store intérieur",
+        "roller_shutter": "Volet roulant",
+        "rolling_door": "Porte roulante",
+        "venetian_blind": "Store vénitien"
+      }
+    },
+    "supported_features": {
+      "options": {
+        "up": "Monter",
+        "down": "Descendre",
+        "stop": "Arrêter",
+        "set_position": "Définir la position (0 bas, 25 aération, 75 intermédiaire, 100 haut)",
+        "open_tilt": "Ouvrir l'inclinaison (position intermédiaire)",
+        "close_tilt": "Fermer l'inclinaison (position d'aération)",
+        "stop_tilt": "Arrêter l'inclinaison",
+        "set_tilt_position": "Définir la position d'inclinaison"
+      }
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "La configuration YAML d'Elero est obsolète",
+      "description": "Vos émetteurs et volets Elero définis en YAML ont été importés dans l'interface. Supprimez la section `{domain}:` et tous les volets avec `platform: {domain}` de votre configuration.yaml, puis redémarrez Home Assistant pour résoudre ce problème."
+    },
+    "yaml_import_incomplete": {
+      "title": "La configuration YAML d'Elero n'a pas pu être entièrement importée",
+      "description": "Certaines parties de votre configuration YAML d'Elero n'ont pas pu être importées dans l'interface :\n\n{problems}\n\nCorrigez le problème (par exemple branchez la clé) et redémarrez Home Assistant, ou ajoutez les émetteurs et volets manquants dans l'interface. Ne supprimez pas encore la configuration YAML."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "elero_state": {
+        "name": "État Elero",
+        "state": {
+          "top": "Fin de course haute",
+          "bottom": "Fin de course basse",
+          "intermediate": "Position intermédiaire",
+          "ventilation": "Position d'aération / inclinaison",
+          "top_tilt": "Fin de course haute, inclinée",
+          "bottom_intermediate": "Fin de course basse, intermédiaire",
+          "moving_up": "Montée",
+          "moving_down": "Descente",
+          "stopped": "Arrêté entre deux positions",
+          "blocking": "Bloqué",
+          "overheated": "Surchauffe",
+          "timeout": "Délai dépassé",
+          "switched_on": "Allumé",
+          "switched_off": "Éteint",
+          "no_information": "Aucune information"
+        }
+      }
+    }
+  }
+}
