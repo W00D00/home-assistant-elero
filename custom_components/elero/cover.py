@@ -39,11 +39,13 @@ from .const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TRANSMITTER_SERIAL_NUMBER,
     DEFAULT_ELERO_DEVICE_CLASS,
-    DOMAIN,
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
     MIN_CHANNEL,
     SUPPORTED_FEATURES,
+    cover_unique_id,
+    group_unique_id,
+    receiver_device_info,
     signal_elero_state,
 )
 from .transmitter import (
@@ -292,15 +294,11 @@ def entity_id_for(name: str) -> str:
     return f"{COVER_DOMAIN}.{slugify(name)}"
 
 
-def transmitter_device_info(transmitter: EleroTransmitter) -> DeviceInfo:
-    """Return the device info of the transmitter all entities belong to.
-
-    The receivers cannot be identified over the air, only the transmitter
-    channel is known. So the transmitter is the one device and every cover or
-    group is an entity of it, with its own name and area. Home Assistant shows
-    the entity name after the device name, unless the user renamed the entity.
-    """
-    return DeviceInfo(identifiers={(DOMAIN, transmitter.serial_number)})
+def cover_device_info(
+    transmitter: EleroTransmitter, unique_id: str, name: str, model: str
+) -> DeviceInfo:
+    """Return the device of a cover or group (see receiver_device_info)."""
+    return DeviceInfo(**receiver_device_info(unique_id, name, model))
 
 
 class EleroCover(CoverEntity):
@@ -322,12 +320,15 @@ class EleroCover(CoverEntity):
         self.channel = channel
         serial_number = transmitter.serial_number
         # Keep the legacy unique ID so existing entities are taken over.
-        self._attr_unique_id = f"{serial_number}_{channel}"
-        self._attr_name = name
+        self._attr_unique_id = cover_unique_id(serial_number, channel)
+        # The cover is the main entity of its device and has its name.
+        self._attr_name = None
         self.entity_id = entity_id_for(name)
         self._attr_device_class = ELERO_COVER_DEVICE_CLASSES[elero_device_class]
         self._attr_supported_features = features_from_names(supported_features)
-        self._attr_device_info = transmitter_device_info(transmitter)
+        self._attr_device_info = cover_device_info(
+            transmitter, self._attr_unique_id, name, elero_device_class.capitalize()
+        )
         transmitter.register_channel(channel, self.response_handler)
         self._reachable = True
         self._attr_extra_state_attributes = {ATTR_CHANNELS: [channel]}
@@ -514,15 +515,17 @@ class EleroGroupCover(CoverEntity):
         self._members = members
         self.channels = sorted(member.channel for member in members)
         serial_number = transmitter.serial_number
-        self._attr_unique_id = f"{serial_number}_group_{group_id}"
+        self._attr_unique_id = group_unique_id(serial_number, group_id)
         self._attr_supported_features = features_from_names(supported_features)
         device_classes = {member.device_class for member in members}
         self._attr_device_class = (
             device_classes.pop() if len(device_classes) == 1 else None
         )
-        self._attr_name = name
+        self._attr_name = None
         self.entity_id = entity_id_for(name)
-        self._attr_device_info = transmitter_device_info(transmitter)
+        self._attr_device_info = cover_device_info(
+            transmitter, self._attr_unique_id, name, "Elero group"
+        )
         self._attr_extra_state_attributes = {ATTR_CHANNELS: self.channels}
         self._attr_is_closed = None
         self._attr_is_opening = False

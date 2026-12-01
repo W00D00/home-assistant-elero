@@ -9,14 +9,20 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
 )
-from homeassistant.const import CONF_NAME
+from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
-from .const import CONF_CHANNEL, CONF_COVERS, signal_elero_state
-from .cover import transmitter_device_info
+from .const import (
+    CONF_CHANNEL,
+    CONF_COVERS,
+    DEFAULT_ELERO_DEVICE_CLASS,
+    cover_unique_id,
+    signal_elero_state,
+)
+from .cover import cover_device_info
 from .transmitter import (
     INFO_BLOCKING,
     INFO_BOTTOM_POS_STOP_WICH_INT_POS,
@@ -74,7 +80,12 @@ async def async_setup_entry(
     """Set up one Elero state sensor per cover."""
     runtime = entry.runtime_data
     async_add_entities(
-        EleroStateSensor(runtime, options[CONF_NAME], options[CONF_CHANNEL])
+        EleroStateSensor(
+            runtime,
+            options[CONF_NAME],
+            options[CONF_CHANNEL],
+            options.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS),
+        )
         for options in entry.options.get(CONF_COVERS, [])
     )
 
@@ -98,7 +109,11 @@ class EleroStateSensor(SensorEntity):
     _attr_translation_key = "elero_state"
 
     def __init__(
-        self, runtime: EleroRuntimeData, cover_name: str, channel: int
+        self,
+        runtime: EleroRuntimeData,
+        cover_name: str,
+        channel: int,
+        elero_device_class: str,
     ) -> None:
         """Initialize the sensor."""
         transmitter = runtime.transmitter
@@ -106,9 +121,14 @@ class EleroStateSensor(SensorEntity):
         self.channel = channel
         self._serial_number = transmitter.serial_number
         self._attr_unique_id = state_sensor_unique_id(self._serial_number, channel)
-        self._attr_translation_placeholders = {"cover": cover_name}
         self.entity_id = f"{SENSOR_DOMAIN}.{slugify(cover_name)}_elero_state"
-        self._attr_device_info = transmitter_device_info(transmitter)
+        # Same device as the cover, so the name reads "<cover> Elero state".
+        self._attr_device_info = cover_device_info(
+            transmitter,
+            cover_unique_id(self._serial_number, channel),
+            cover_name,
+            elero_device_class.capitalize(),
+        )
         self._attr_available = False
 
     async def async_added_to_hass(self) -> None:

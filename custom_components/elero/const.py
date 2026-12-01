@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.cover import CoverDeviceClass, CoverEntityFeature
 
 DOMAIN = "elero"
@@ -80,3 +82,25 @@ ATTR_CHANNELS = "channels"
 def signal_elero_state(serial_number: str, channel: int) -> str:
     """Return the dispatcher signal for new states of a receiver."""
     return f"{DOMAIN}_state_{serial_number}_{channel}"
+
+
+def cover_unique_id(serial_number: str, channel: int) -> str:
+    """Return the unique ID of a cover (the same as in version 3.x)."""
+    return f"{serial_number}_{channel}"
+
+
+def group_unique_id(serial_number: str, group_id: str) -> str:
+    """Return the unique ID of an Elero group."""
+    return f"{serial_number}_group_{group_id}"
+
+
+def receiver_device_info(unique_id: str, name: str, model: str) -> dict[str, Any]:
+    """Return the device of a cover or group.
+
+    Each cover (receiver) and group is a device of its own, named like the
+    cover, so Home Assistant shows the plain cover name. The identifier is
+    the unique ID of the cover entity. The link to the transmitter device is
+    set at setup (via_device_id), as the device info cannot name it by
+    identifier in every supported Home Assistant version.
+    """
+    return {"identifiers": {(DOMAIN, unique_id)}, "name": name, "model": model}

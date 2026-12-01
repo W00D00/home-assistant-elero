@@ -176,7 +176,7 @@
   "entity": {
     "sensor": {
       "elero_state": {
-        "name": "{cover} Zustand",
+        "name": "Elero-Zustand",
         "state": {
           "top": "Obere Endlage",
           "bottom": "Untere Endlage",

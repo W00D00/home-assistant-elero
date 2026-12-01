@@ -2,7 +2,7 @@
   "entity": {
     "sensor": {
       "elero_state": {
-        "name": "{cover} állapot",
+        "name": "Elero állapot",
         "state": {
           "top": "Felső végállás",
           "bottom": "Alsó végállás",

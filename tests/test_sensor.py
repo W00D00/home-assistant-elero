@@ -64,7 +64,7 @@ async def test_state_sensor(
     assert state.state == "top"
     assert state.attributes[ATTR_DEVICE_CLASS] == SensorDeviceClass.ENUM
     assert state.attributes[ATTR_OPTIONS] == OPTIONS
-    assert state.attributes[ATTR_FRIENDLY_NAME] == "Elero Living room state"
+    assert state.attributes[ATTR_FRIENDLY_NAME] == "Living room Elero state"
     assert hass.states.get(KITCHEN).state == "bottom"
 
     entry = er.async_get(hass).async_get(LIVING_ROOM)

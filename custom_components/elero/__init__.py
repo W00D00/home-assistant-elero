@@ -8,6 +8,7 @@ from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.components.cover import DOMAIN as COVER_DOMAIN
 from homeassistant.config import config_per_platform
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME, Platform
@@ -51,6 +52,9 @@ from .const import (
     SUBENTRY_COVER,
     SUBENTRY_GROUP,
     TRANSMITTER_MODEL,
+    cover_unique_id,
+    group_unique_id,
+    receiver_device_info,
 )
 from .transmitter import (
     EleroError,
@@ -430,8 +434,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
     except EleroError as err:
         raise ConfigEntryNotReady(str(err)) from err
 
-    _async_get_or_create_hub(hass, entry)
+    hub = _async_get_or_create_hub(hass, entry)
     _async_remove_stale_entities(hass, entry)
+    _async_move_to_cover_devices(hass, entry, hub)
     entry.runtime_data = EleroRuntimeData(transmitter=transmitter)
 
     try:
@@ -443,23 +448,85 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
     return True
 
 
-def _async_remove_stale_entities(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
-    """Remove the entities of covers and groups no longer in the options."""
+def _configured_receivers(entry: EleroConfigEntry) -> dict[str, tuple[str, str]]:
+    """Return name and model of each configured cover and group by unique ID."""
     serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
-    channels = [cover[CONF_CHANNEL] for cover in entry.options.get(CONF_COVERS, [])]
-    configured = (
-        {f"{serial_number}_{channel}" for channel in channels}
-        | {f"{serial_number}_{channel}_elero_state" for channel in channels}
-        | {
-            f"{serial_number}_group_{group[CONF_GROUP_ID]}"
+    receivers = {
+        cover_unique_id(serial_number, cover[CONF_CHANNEL]): (
+            cover[CONF_NAME],
+            cover.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS).capitalize(),
+        )
+        for cover in entry.options.get(CONF_COVERS, [])
+    }
+    receivers.update(
+        {
+            group_unique_id(serial_number, group[CONF_GROUP_ID]): (
+                group[CONF_NAME],
+                "Elero group",
+            )
             for group in entry.options.get(CONF_GROUPS, [])
         }
     )
+    return receivers
+
+
+def _async_remove_stale_entities(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
+    """Remove the entities and devices of covers and groups no longer configured."""
+    serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
+    receivers = _configured_receivers(entry)
+    channels = [cover[CONF_CHANNEL] for cover in entry.options.get(CONF_COVERS, [])]
+    configured = set(receivers) | {
+        f"{serial_number}_{channel}_elero_state" for channel in channels
+    }
     entity_registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
         if entity.unique_id not in configured:
             _LOGGER.debug("Removing stale Elero entity %s", entity.entity_id)
             entity_registry.async_remove(entity.entity_id)
+    device_registry = dr.async_get(hass)
+    known = {(DOMAIN, serial_number)} | {(DOMAIN, uid) for uid in receivers}
+    for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        if not device.identifiers & known:
+            _LOGGER.debug("Removing stale Elero device %s", device.name)
+            device_registry.async_remove_device(device.id)
+
+
+def _async_move_to_cover_devices(
+    hass: HomeAssistant, entry: EleroConfigEntry, hub: dr.DeviceEntry
+) -> None:
+    """Create the devices of covers and groups, connected via the transmitter.
+
+    In 4.0.0 all entities belonged to the transmitter device, so Home
+    Assistant showed "Elero" before every name. Now each cover and group has
+    its own device. A name or area the user gave such an entity moves to the
+    new device, so the entity shows the device name and every entity of the
+    cover is in that area.
+    """
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    for unique_id, (name, model) in _configured_receivers(entry).items():
+        device = device_registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            **receiver_device_info(unique_id, name, model),
+        )
+        device_changes: dict[str, Any] = {}
+        if device.via_device_id != hub.id:
+            device_changes["via_device_id"] = hub.id
+        entity_id = entity_registry.async_get_entity_id(COVER_DOMAIN, DOMAIN, unique_id)
+        entity = entity_registry.async_get(entity_id) if entity_id else None
+        if entity is not None and entity.device_id in (None, hub.id):
+            entity_changes: dict[str, Any] = {"device_id": device.id}
+            if entity.name is not None:
+                if entity.name != name:
+                    device_changes["name_by_user"] = entity.name
+                entity_changes["name"] = None
+            if entity.area_id is not None:
+                device_changes["area_id"] = entity.area_id
+                entity_changes["area_id"] = None
+            entity_registry.async_update_entity(entity.entity_id, **entity_changes)
+            _LOGGER.debug("Moved Elero entity %s to its own device", entity.entity_id)
+        if device_changes:
+            device_registry.async_update_device(device.id, **device_changes)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
@@ -478,5 +545,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> bo
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: EleroConfigEntry, device_entry: dr.DeviceEntry
 ) -> bool:
-    """Allow removing any device but the transmitter from the UI."""
-    return (DOMAIN, entry.unique_id) not in device_entry.identifiers
+    """Allow removing devices that are no longer configured.
+
+    The transmitter is removed with its entry, covers and groups in the
+    options of the transmitter.
+    """
+    known = {(DOMAIN, entry.unique_id)} | {
+        (DOMAIN, unique_id) for unique_id in _configured_receivers(entry)
+    }
+    return not device_entry.identifiers & known

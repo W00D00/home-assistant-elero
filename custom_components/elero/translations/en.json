@@ -176,7 +176,7 @@
   "entity": {
     "sensor": {
       "elero_state": {
-        "name": "{cover} state",
+        "name": "Elero state",
         "state": {
           "top": "Top end position",
           "bottom": "Bottom end position",
