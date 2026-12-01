@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 import pytest
+import yaml
 
 TRANSLATIONS = Path(__file__).parent.parent / "custom_components/elero/translations"
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
@@ -57,3 +58,15 @@ def test_translation_is_complete(name: str) -> None:
     other = _load(name)
 
     assert sorted(set(english) - set(other)) == [], "missing keys"
+
+
+def test_services_are_translated() -> None:
+    """Every action and field in services.yaml has an English name."""
+    services = yaml.safe_load(
+        (TRANSLATIONS.parent / "services.yaml").read_text(encoding="utf-8")
+    )
+    english = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
+    for service, spec in services.items():
+        texts = english["services"][service]
+        assert texts["name"]
+        assert set(texts["fields"]) == set(spec["fields"])

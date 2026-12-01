@@ -1,0 +1,23 @@
+tilt_step:
+  target:
+    entity:
+      integration: elero
+      domain: cover
+  fields:
+    direction:
+      required: true
+      selector:
+        select:
+          translation_key: direction
+          options:
+            - up
+            - down
+    duration:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 10000
+          step: 10
+          unit_of_measurement: ms
+          mode: box

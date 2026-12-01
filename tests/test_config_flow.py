@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+import voluptuous as vol
 
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
@@ -24,10 +26,13 @@ from custom_components.elero.const import (
     CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_GROUPS,
+    CONF_INTERMEDIATE_POSITION,
     CONF_LIGHTS,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_SUPPORTED_FEATURES,
+    CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_VENTILATION_POSITION,
     CONNECTION_REMOTE,
     CONNECTION_SERIAL,
     DOMAIN,
@@ -370,6 +375,10 @@ async def test_add_cover(
         CONF_NAME: "Bathroom",
         CONF_DEVICE_CLASS: "roller shutter",
         CONF_SUPPORTED_FEATURES: ["up", "down"],
+        # Defaults of the form, filled in by the frontend.
+        CONF_VENTILATION_POSITION: 25,
+        CONF_INTERMEDIATE_POSITION: 75,
+        CONF_TILT_STEP: 300,
     }
     # The entry was reloaded and the new cover exists.
     assert hass.states.get("cover.bathroom") is not None
@@ -631,3 +640,80 @@ async def test_edit_and_remove_light(hass: HomeAssistant, stick: FakeStick) -> N
     assert CONF_LIGHTS not in entry.options
     assert hass.states.get("light.terrace") is None
     assert len(entry.options[CONF_COVERS]) == 1
+
+
+async def test_edit_cover_positions(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Ventilation/intermediate position and tilt step are set per cover."""
+    await _setup(hass, config_entry)
+    result = await _options_step(hass, config_entry, "edit_cover")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CHANNEL: "1"}
+    )
+    # A cover without settings shows the defaults.
+    schema = result["data_schema"](
+        {
+            CONF_NAME: "Living room",
+            CONF_DEVICE_CLASS: "venetian_blind",
+            CONF_SUPPORTED_FEATURES: ["up"],
+        }
+    )
+    assert schema[CONF_VENTILATION_POSITION] == 25
+    assert schema[CONF_INTERMEDIATE_POSITION] == 75
+    assert schema[CONF_TILT_STEP] == 300
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NAME: "Living room",
+            CONF_DEVICE_CLASS: "venetian_blind",
+            CONF_SUPPORTED_FEATURES: ["up", "down", "set_position"],
+            CONF_VENTILATION_POSITION: 90.0,
+            CONF_INTERMEDIATE_POSITION: 40.0,
+            CONF_TILT_STEP: 450.0,
+        },
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    cover = config_entry.options[CONF_COVERS][0]
+    assert cover[CONF_VENTILATION_POSITION] == 90
+    assert cover[CONF_INTERMEDIATE_POSITION] == 40
+    assert cover[CONF_TILT_STEP] == 450
+
+    # The form shows the stored values next time.
+    result = await _options_step(hass, config_entry, "edit_cover")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CHANNEL: "1"}
+    )
+    schema = result["data_schema"](
+        {
+            CONF_NAME: "Living room",
+            CONF_DEVICE_CLASS: "venetian_blind",
+            CONF_SUPPORTED_FEATURES: ["up"],
+        }
+    )
+    assert schema[CONF_VENTILATION_POSITION] == 90
+    assert schema[CONF_TILT_STEP] == 450
+
+
+@pytest.mark.parametrize("key", ["ventilation_position", "intermediate_position"])
+@pytest.mark.parametrize("value", [0, 100])
+async def test_cover_position_range(
+    hass: HomeAssistant, config_entry: MockConfigEntry, key: str, value: int
+) -> None:
+    """0 and 100 are the end positions, not a programmed position."""
+    await _setup(hass, config_entry)
+    result = await _options_step(hass, config_entry, "edit_cover")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CHANNEL: "1"}
+    )
+    with pytest.raises(vol.Invalid):
+        result["data_schema"](
+            {
+                CONF_NAME: "Living room",
+                CONF_DEVICE_CLASS: "venetian_blind",
+                CONF_SUPPORTED_FEATURES: ["up"],
+                key: value,
+            }
+        )

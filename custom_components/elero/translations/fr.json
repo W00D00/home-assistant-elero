@@ -83,7 +83,15 @@
           "name": "Nom",
           "channel": "Canal",
           "device_class": "Type",
-          "supported_features": "Fonctionnalités prises en charge"
+          "supported_features": "Fonctionnalités prises en charge",
+          "ventilation_position": "Position de ventilation",
+          "intermediate_position": "Position intermédiaire",
+          "tilt_step": "Durée du pas d’inclinaison"
+        },
+        "data_description": {
+          "ventilation_position": "Position (%) affichée pour la position de ventilation/inclinaison programmée ; le curseur de position l’utilise aussi. Le récepteur indique seulement qu’il y est, pas où elle se trouve.",
+          "intermediate_position": "Position (%) affichée pour la position intermédiaire programmée ; le curseur de position l’utilise aussi.",
+          "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames."
         }
       },
       "edit_cover": {
@@ -97,7 +105,15 @@
         "data": {
           "name": "Nom",
           "device_class": "Type",
-          "supported_features": "Fonctionnalités prises en charge"
+          "supported_features": "Fonctionnalités prises en charge",
+          "ventilation_position": "Position de ventilation",
+          "intermediate_position": "Position intermédiaire",
+          "tilt_step": "Durée du pas d’inclinaison"
+        },
+        "data_description": {
+          "ventilation_position": "Position (%) affichée pour la position de ventilation/inclinaison programmée ; le curseur de position l’utilise aussi. Le récepteur indique seulement qu’il y est, pas où elle se trouve.",
+          "intermediate_position": "Position (%) affichée pour la position intermédiaire programmée ; le curseur de position l’utilise aussi.",
+          "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames."
         }
       },
       "remove_covers": {
@@ -207,6 +223,12 @@
         "stop_tilt": "Arrêter l'inclinaison",
         "set_tilt_position": "Définir la position d'inclinaison"
       }
+    },
+    "direction": {
+      "options": {
+        "up": "Haut",
+        "down": "Bas"
+      }
     }
   },
   "issues": {
@@ -253,6 +275,22 @@
               "max_brightness": "Luminosité maximale"
             }
           }
+        }
+      }
+    }
+  },
+  "services": {
+    "tilt_step": {
+      "name": "Pas d’inclinaison",
+      "description": "Déplace un peu le volet : MONTÉE ou DESCENTE, puis STOP. Oriente les lames d’un store vénitien d’un petit pas, comme un appui court sur la télécommande.",
+      "fields": {
+        "direction": {
+          "name": "Direction",
+          "description": "Vers le haut ou vers le bas."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Millisecondes entre MONTÉE/DESCENTE et STOP. Sans valeur, la durée du pas d’inclinaison du volet est utilisée."
         }
       }
     }

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
+import voluptuous as vol
 
 from homeassistant.components.cover import (
     ATTR_CURRENT_POSITION,
@@ -43,7 +45,14 @@ from homeassistant.helpers import (
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.elero.const import ATTR_CHANNELS, ATTR_ELERO_STATE, DOMAIN
+from custom_components.elero.const import (
+    ATTR_CHANNELS,
+    ATTR_ELERO_STATE,
+    CONF_INTERMEDIATE_POSITION,
+    CONF_TILT_STEP,
+    CONF_VENTILATION_POSITION,
+    DOMAIN,
+)
 from custom_components.elero.cover import (
     EleroCover,
     EleroGroupCover,
@@ -63,7 +72,9 @@ from .conftest import (
     DEVICE_PATH,
     SERIAL_NUMBER,
     STATUS_BOTTOM,
+    STATUS_INTERMEDIATE,
     STATUS_MOVING_UP,
+    STATUS_TILT,
     STATUS_TOP,
     FakeStick,
     cover_options,
@@ -496,3 +507,159 @@ async def test_legacy_platform_creates_no_entities(
     await hass.async_block_till_done()
     assert hass.states.async_entity_ids(COVER_DOMAIN) == []
     assert "deprecated" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("position", "payload"),
+    [
+        (0, PAYLOAD_DOWN),
+        (20, PAYLOAD_DOWN),
+        (21, PAYLOAD_INTERMEDIATE_POS),
+        (40, PAYLOAD_INTERMEDIATE_POS),
+        (65, PAYLOAD_INTERMEDIATE_POS),
+        (66, PAYLOAD_VENTILATION_POS_TILTING),
+        (90, PAYLOAD_VENTILATION_POS_TILTING),
+        (95, PAYLOAD_VENTILATION_POS_TILTING),
+        (96, PAYLOAD_UP),
+    ],
+)
+def test_position_to_payload_custom(position: int, payload: int) -> None:
+    """Ventilation at 90% (near the top), intermediate at 40%."""
+    assert position_to_payload(position, 90, 40) == payload
+
+
+def _custom_cover(channel: int = 1, name: str = "Living room") -> dict:
+    return cover_options(channel, name) | {
+        CONF_VENTILATION_POSITION: 90,
+        CONF_INTERMEDIATE_POSITION: 40,
+        CONF_TILT_STEP: 0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("status", "position", "tilt"),
+    [
+        (STATUS_TILT, 90, 25),
+        (STATUS_INTERMEDIATE, 40, 75),
+        (STATUS_TOP, 100, 50),
+        (STATUS_BOTTOM, 0, 50),
+    ],
+)
+async def test_custom_positions_shown(
+    hass: HomeAssistant, stick: FakeStick, status: int, position: int, tilt: int
+) -> None:
+    """The cover shows its own ventilation/intermediate position."""
+    stick.status[1] = status
+    await _setup(hass, elero_entry([_custom_cover()]))
+    state = hass.states.get(LIVING_ROOM)
+    assert state.attributes[ATTR_CURRENT_POSITION] == position
+    assert state.attributes[ATTR_CURRENT_TILT_POSITION] == tilt
+
+
+async def test_custom_positions_set_position(
+    hass: HomeAssistant, stick: FakeStick
+) -> None:
+    await _setup(hass, elero_entry([_custom_cover()]))
+    stick.sent.clear()
+    await hass.services.async_call(
+        COVER_DOMAIN,
+        SERVICE_SET_COVER_POSITION,
+        {ATTR_ENTITY_ID: LIVING_ROOM, ATTR_POSITION: 90},
+        blocking=True,
+    )
+    assert stick.sent == [((1,), PAYLOAD_VENTILATION_POS_TILTING)]
+    assert hass.states.get(LIVING_ROOM).attributes[ATTR_CURRENT_POSITION] == 90
+
+
+async def test_default_positions_without_settings(
+    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
+) -> None:
+    """Covers configured before 4.7.0 keep 25% and 75%."""
+    stick.status[1] = STATUS_TILT
+    await _setup(hass, config_entry)
+    assert hass.states.get(LIVING_ROOM).attributes[ATTR_CURRENT_POSITION] == 25
+
+
+@pytest.mark.parametrize(
+    ("direction", "payload"), [("up", PAYLOAD_UP), ("down", PAYLOAD_DOWN)]
+)
+async def test_tilt_step(
+    hass: HomeAssistant, stick: FakeStick, direction: str, payload: int
+) -> None:
+    """A tilt step is UP or DOWN, then STOP after the configured time."""
+    await _setup(hass, elero_entry([_custom_cover()]))
+    stick.sent.clear()
+    with patch("custom_components.elero.cover.asyncio.sleep") as sleep:
+        await hass.services.async_call(
+            DOMAIN,
+            "tilt_step",
+            {ATTR_ENTITY_ID: LIVING_ROOM, "direction": direction},
+            blocking=True,
+        )
+    assert stick.sent == [((1,), payload), ((1,), PAYLOAD_STOP)]
+    sleep.assert_awaited_once_with(0)
+
+
+async def test_tilt_step_duration(
+    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
+) -> None:
+    """The duration of the service call wins over the cover setting."""
+    await _setup(hass, config_entry)
+    stick.sent.clear()
+    with patch("custom_components.elero.cover.asyncio.sleep") as sleep:
+        await hass.services.async_call(
+            DOMAIN,
+            "tilt_step",
+            {ATTR_ENTITY_ID: LIVING_ROOM, "direction": "down", "duration": 750},
+            blocking=True,
+        )
+        sleep.assert_awaited_once_with(0.75)
+        sleep.reset_mock()
+        # Without a duration, the default of 300 ms is used.
+        await hass.services.async_call(
+            DOMAIN,
+            "tilt_step",
+            {ATTR_ENTITY_ID: LIVING_ROOM, "direction": "up"},
+            blocking=True,
+        )
+        sleep.assert_awaited_once_with(0.3)
+    assert stick.sent == [
+        ((1,), PAYLOAD_DOWN),
+        ((1,), PAYLOAD_STOP),
+        ((1,), PAYLOAD_UP),
+        ((1,), PAYLOAD_STOP),
+    ]
+
+
+async def test_tilt_step_group(hass: HomeAssistant, stick: FakeStick) -> None:
+    """A group steps all its covers with one telegram each."""
+    entry = elero_entry(
+        [cover_options(1, "Living room"), cover_options(2, "Kitchen")],
+        [group_options(GROUP_ID, "Ground floor", [1, 2], ["up", "down", "stop"])],
+    )
+    await _setup(hass, entry)
+    stick.sent.clear()
+    with patch("custom_components.elero.cover.asyncio.sleep"):
+        await hass.services.async_call(
+            DOMAIN,
+            "tilt_step",
+            {ATTR_ENTITY_ID: GROUP, "direction": "up"},
+            blocking=True,
+        )
+    assert stick.sent == [((1, 2), PAYLOAD_UP), ((1, 2), PAYLOAD_STOP)]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [{"direction": "left"}, {"direction": "up", "duration": 10001}, {}],
+)
+async def test_tilt_step_invalid(
+    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick, data: dict
+) -> None:
+    await _setup(hass, config_entry)
+    stick.sent.clear()
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN, "tilt_step", {ATTR_ENTITY_ID: LIVING_ROOM, **data}, blocking=True
+        )
+    assert stick.sent == []

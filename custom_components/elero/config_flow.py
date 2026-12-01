@@ -42,29 +42,39 @@ from .const import (
     CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_GROUPS,
+    CONF_INTERMEDIATE_POSITION,
     CONF_LIGHTS,
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_SCAN_INTERVAL,
     CONF_STOPBITS,
     CONF_SUPPORTED_FEATURES,
+    CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_VENTILATION_POSITION,
     CONF_YAML_IMPORTED,
     CONNECTION_REMOTE,
     CONNECTION_SERIAL,
     DEFAULT_BAUDRATE,
     DEFAULT_BYTESIZE,
     DEFAULT_ELERO_DEVICE_CLASS,
+    DEFAULT_INTERMEDIATE_POSITION,
     DEFAULT_PARITY,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_STOPBITS,
     DEFAULT_SUPPORTED_FEATURES,
+    DEFAULT_TILT_STEP,
+    DEFAULT_VENTILATION_POSITION,
     DOMAIN,
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
+    MAX_PROGRAMMED_POSITION,
     MAX_SCAN_INTERVAL,
+    MAX_TILT_STEP,
     MIN_CHANNEL,
+    MIN_PROGRAMMED_POSITION,
     MIN_SCAN_INTERVAL,
+    MIN_TILT_STEP,
     SUPPORTED_FEATURES,
 )
 from .transmitter import EleroError, list_serial_ports
@@ -91,6 +101,23 @@ def cover_option(
         CONF_NAME: name,
         CONF_DEVICE_CLASS: device_class,
         CONF_SUPPORTED_FEATURES: list(supported_features or DEFAULT_SUPPORTED_FEATURES),
+    }
+
+
+# Cover settings stored only when set in the options flow; covers without
+# them use the defaults.
+COVER_POSITION_SETTINGS = {
+    CONF_VENTILATION_POSITION: DEFAULT_VENTILATION_POSITION,
+    CONF_INTERMEDIATE_POSITION: DEFAULT_INTERMEDIATE_POSITION,
+    CONF_TILT_STEP: DEFAULT_TILT_STEP,
+}
+
+
+def cover_settings(user_input: dict[str, Any]) -> dict[str, int]:
+    """Return the position and tilt step settings of a cover form as int."""
+    return {
+        key: int(user_input.get(key, default))
+        for key, default in COVER_POSITION_SETTINGS.items()
     }
 
 
@@ -562,6 +589,22 @@ def _cover_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
                 defaults.get(CONF_SUPPORTED_FEATURES, DEFAULT_SUPPORTED_FEATURES)
             ),
         ): _features_selector(),
+        **{
+            vol.Required(key, default=defaults.get(key, default)): NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_TILT_STEP
+                    if key == CONF_TILT_STEP
+                    else MIN_PROGRAMMED_POSITION,
+                    max=MAX_TILT_STEP
+                    if key == CONF_TILT_STEP
+                    else MAX_PROGRAMMED_POSITION,
+                    step=1,
+                    unit_of_measurement="ms" if key == CONF_TILT_STEP else "%",
+                    mode=NumberSelectorMode.BOX,
+                )
+            )
+            for key, default in COVER_POSITION_SETTINGS.items()
+        },
     }
 
 
@@ -670,6 +713,7 @@ class EleroOptionsFlow(OptionsFlow):
                     _option_to_device_class(user_input[CONF_DEVICE_CLASS]),
                     user_input[CONF_SUPPORTED_FEATURES],
                 )
+                | cover_settings(user_input)
             )
             return self._save()
 
@@ -729,6 +773,7 @@ class EleroOptionsFlow(OptionsFlow):
                         user_input[CONF_DEVICE_CLASS]
                     ),
                     CONF_SUPPORTED_FEATURES: user_input[CONF_SUPPORTED_FEATURES],
+                    **cover_settings(user_input),
                 }
             )
             return self._save()
