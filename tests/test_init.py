@@ -102,13 +102,13 @@ async def test_setup_entry(
     assert hub is not None
     assert hub.serial_number == SERIAL_NUMBER
 
-    # The covers are entities of the transmitter, not devices of their own.
-    assert (
-        device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{SERIAL_NUMBER}_1"), config_entry.entry_id
-        )
-        is None
+    # Every cover is a device of its own, connected via the transmitter.
+    cover = device_registry.async_get_device_by_identifier(
+        (DOMAIN, f"{SERIAL_NUMBER}_1"), config_entry.entry_id
     )
+    assert cover is not None
+    assert cover.name == "Living room"
+    assert cover.via_device_id == hub.id
 
     entity_id = entity_registry.async_get_entity_id(
         "cover", DOMAIN, f"{SERIAL_NUMBER}_1"
@@ -117,7 +117,7 @@ async def test_setup_entry(
     entity = entity_registry.async_get(entity_id)
     assert entity.config_entry_id == config_entry.entry_id
     assert entity.config_subentry_id is None
-    assert entity.device_id == hub.id
+    assert entity.device_id == cover.id
 
 
 async def test_setup_entry_not_ready(
@@ -210,11 +210,13 @@ async def test_yaml_import_takes_over_existing_entities(
 
     taken_over = entity_registry.async_get(legacy.entity_id)
     assert taken_over.entity_id == "cover.livingroom_door"
-    # Name and area of the entity are kept.
-    assert taken_over.name == "Wohnzimmer Tür"
-    assert taken_over.area_id == area.id
+    # Name and area are kept: the cover's own device has them.
+    assert taken_over.name is None
+    assert taken_over.area_id is None
     device = dr.async_get(hass).async_get(taken_over.device_id)
-    assert device.identifiers == {(DOMAIN, SERIAL_NUMBER)}
+    assert device.identifiers == {(DOMAIN, f"{SERIAL_NUMBER}_1")}
+    assert device.name == "Wohnzimmer Tür"
+    assert device.area_id == area.id
     assert taken_over.config_entry_id == entry.entry_id
     assert taken_over.device_id is not None
     state = hass.states.get("cover.livingroom_door")
@@ -484,20 +486,28 @@ async def test_migrate_subentries_to_options(
         (DOMAIN, SERIAL_NUMBER), entry.entry_id
     )
     devices = dr.async_entries_for_config_entry(device_registry, entry.entry_id)
-    assert [device.id for device in devices] == [hub.id]
+    # The transmitter and a device per cover and group, none bound to the
+    # removed subentries.
+    assert len(devices) == 4
+    for device in devices:
+        assert device.config_entry_id == entry.entry_id
+        assert device.config_subentry_id is None
 
-    # Entity IDs are kept, name and area of the old device moved to the entity.
+    # Entity IDs are kept, name and area of the old device are on the new one.
     door = entity_registry.async_get("cover.livingroom_door")
-    assert door.device_id == hub.id
     assert door.config_subentry_id is None
-    assert door.name == "Wohnzimmer Tür"
-    assert door.area_id == area.id
+    assert door.name is None
+    assert door.area_id is None
+    door_device = device_registry.async_get(door.device_id)
+    assert door_device.via_device_id == hub.id
+    assert door_device.name_by_user == "Wohnzimmer Tür"
+    assert door_device.area_id == area.id
     assert hass.states.get("cover.livingroom_door").attributes["friendly_name"] == (
         "Wohnzimmer Tür"
     )
     group = entity_registry.async_get("cover.ground_floor")
     assert group.unique_id == f"{SERIAL_NUMBER}_group_{group_id}"
-    assert group.device_id == hub.id
+    assert device_registry.async_get(group.device_id).name == "Ground floor"
     assert hass.states.get("cover.ground_floor") is not None
     assert hass.states.get("cover.kitchen") is not None
 

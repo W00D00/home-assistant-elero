@@ -82,17 +82,15 @@ the integration finds it again by its serial number.
 
 ### Devices and entities
 
-Every transmitter is one device, and its covers and groups are entities of that
-device. The receivers cannot be identified over the air (only the channel is
-known), so they are not devices of their own. Each entity has its own name and can
-have its own area.
+Every transmitter is a device, and each cover and group is a device of its own,
+connected via the transmitter. A cover device has the cover entity and an
+*Elero state* sensor, so Home Assistant shows them as *Living room* and
+*Living room Elero state*. Rename a cover or group device, or give it an area, on
+its device page.
 
-Home Assistant shows every entity name after its device name, so the device name
-is kept short: the first transmitter is called *Elero* (e.g. *Elero Kitchen*), any
-further one `Elero <serial number>`. Rename the device to change that.
-
-Unique IDs are `<serial number>_<channel>` for covers (the same as in version 3.x)
-and `<serial number>_group_<group id>` for groups.
+Unique IDs are `<serial number>_<channel>` for covers (the same as in version 3.x),
+`<serial number>_group_<group id>` for groups and
+`<serial number>_<channel>_elero_state` for the state sensors.
 
 ## Using the covers
 
@@ -119,8 +117,10 @@ Supported functions you can enable per cover:
 
 Elero receivers only know these fixed positions, so a position slider moves to the
 closest one. The state of a cover is the standard Home Assistant cover state
-(`open`, `closed`, `opening`, `closing`). The raw Elero state is in the
-`elero_state` attribute.
+(`open`, `closed`, `opening`, `closing`). The raw Elero state (e.g. top,
+intermediate, ventilation, blocking, overheated) is shown by the *Elero state*
+sensor of the cover (`sensor.<cover>_elero_state`) and is also in the
+`elero_state` attribute of the cover.
 
 Example automation that moves a cover into the intermediate position:
 
@@ -133,7 +133,7 @@ automation:
     actions:
       - action: cover.open_cover_tilt
         target:
-          entity_id: cover.elero_living_room
+          entity_id: cover.living_room
 ```
 
 ## Limitations
@@ -182,8 +182,12 @@ Changes compared to version 3.x:
 
 Pre-release builds of 4.0.0 stored covers and groups as config subentries with a
 device per cover. They are migrated automatically: covers and groups move to the
-options, all entities move to the transmitter device, and the name and area given
-to a cover device move to its entity.
+options, and the name and area given to a cover device are kept.
+
+Version 4.0.0 put all covers and groups on the transmitter device, so their names
+started with *Elero*. From 4.1.0 on every cover and group has its own device again.
+Entity IDs stay the same; a name or area given to a cover entity moves to its new
+device.
 
 <details>
 <summary>The YAML format that is imported</summary>

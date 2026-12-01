@@ -1,0 +1,26 @@
+{
+  "entity": {
+    "sensor": {
+      "elero_state": {
+        "name": "Elero állapot",
+        "state": {
+          "top": "Felső végállás",
+          "bottom": "Alsó végállás",
+          "intermediate": "Köztes pozíció",
+          "ventilation": "Szellőztető / lamella pozíció",
+          "top_tilt": "Felső végállás, lamella döntve",
+          "bottom_intermediate": "Alsó végállás, köztes pozíció",
+          "moving_up": "Felfelé mozog",
+          "moving_down": "Lefelé mozog",
+          "stopped": "Megállt közben",
+          "blocking": "Akadályozva",
+          "overheated": "Túlmelegedett",
+          "timeout": "Időtúllépés",
+          "switched_on": "Bekapcsolva",
+          "switched_off": "Kikapcsolva",
+          "no_information": "Nincs információ"
+        }
+      }
+    }
+  }
+}

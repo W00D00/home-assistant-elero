@@ -35,7 +35,11 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -376,31 +380,84 @@ async def test_group_command_failure_raises(
     assert hass.states.get(KITCHEN).state == STATE_UNAVAILABLE
 
 
-async def test_all_entities_belong_to_the_transmitter(
+async def test_device_per_cover_and_group(
     hass: HomeAssistant,
     group_entry: MockConfigEntry,
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
 ) -> None:
-    """One device (the transmitter) with an entity per cover and group."""
+    """Every cover and group is a device, connected via the transmitter."""
     await _setup(hass, group_entry)
     hub = device_registry.async_get_device_by_identifier(
         (DOMAIN, SERIAL_NUMBER), group_entry.entry_id
     )
-    devices = dr.async_entries_for_config_entry(device_registry, group_entry.entry_id)
-    assert [device.id for device in devices] == [hub.id]
-    entities = er.async_entries_for_device(entity_registry, hub.id)
-    assert sorted(entity.entity_id for entity in entities) == [
-        "cover.ground_floor",
-        "cover.kitchen",
-        "cover.living_room",
-        "cover.office",
-    ]
-    # Home Assistant shows the entity name after the device name.
     assert hub.name == "Elero"
-    assert (
-        hass.states.get(LIVING_ROOM).attributes["friendly_name"] == "Elero Living room"
+    assert er.async_entries_for_device(entity_registry, hub.id) == []
+    devices = {
+        device.name: device
+        for device in dr.async_entries_for_config_entry(
+            device_registry, group_entry.entry_id
+        )
+        if device.id != hub.id
+    }
+    assert sorted(devices) == ["Ground floor", "Kitchen", "Living room", "Office"]
+    assert all(device.via_device_id == hub.id for device in devices.values())
+    assert devices["Office"].model == "Roller shutter"
+    assert sorted(
+        entity.entity_id
+        for entity in er.async_entries_for_device(
+            entity_registry, devices["Living room"].id
+        )
+    ) == ["cover.living_room", "sensor.living_room_elero_state"]
+    # The cover is the main entity of its device and shows the plain name.
+    assert hass.states.get(LIVING_ROOM).attributes["friendly_name"] == "Living room"
+    assert hass.states.get(GROUP).attributes["friendly_name"] == "Ground floor"
+
+
+async def test_entity_moves_to_its_own_device(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """A cover of 4.0.0 on the transmitter device gets a device of its own."""
+    config_entry.add_to_hass(hass)
+    hub = device_registry.async_get_or_create(
+        config_entry_id=config_entry.entry_id,
+        identifiers={(DOMAIN, SERIAL_NUMBER)},
+        name="Elero",
     )
+    area = ar.async_get(hass).async_create("Bathroom")
+    for channel, name in ((1, "Living room"), (2, "Pantry")):
+        entity = entity_registry.async_get_or_create(
+            "cover",
+            DOMAIN,
+            f"{SERIAL_NUMBER}_{channel}",
+            config_entry=config_entry,
+            device_id=hub.id,
+            suggested_object_id=name,
+        )
+        entity_registry.async_update_entity(
+            entity.entity_id, name=name, area_id=area.id
+        )
+
+    await _setup(hass, config_entry)
+
+    living_room = entity_registry.async_get(LIVING_ROOM)
+    assert living_room.name is None
+    assert living_room.area_id is None
+    device = device_registry.async_get(living_room.device_id)
+    assert device.name == "Living room"
+    assert device.name_by_user is None
+    assert device.area_id == area.id
+    assert hass.states.get(LIVING_ROOM).attributes["friendly_name"] == "Living room"
+
+    # A name the user gave the entity becomes the name of the device.
+    kitchen = entity_registry.async_get("cover.pantry")
+    kitchen_device = device_registry.async_get(kitchen.device_id)
+    assert kitchen_device.name == "Kitchen"
+    assert kitchen_device.name_by_user == "Pantry"
+    assert hass.states.get("cover.pantry").attributes["friendly_name"] == "Pantry"
 
 
 async def test_group_unique_id(
