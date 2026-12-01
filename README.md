@@ -329,6 +329,6 @@ Thanks to everyone who has contributed to this integration:
 - [frenck](https://github.com/frenck): brand assets
 - [markoberholzer-es](https://github.com/markoberholzer-es) (Mark Oberholzer):
   [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async),
-  the source of the fast polling while a cover moves and of one polling cycle per
-  transmitter
+  the source of the fast polling while a cover moves, of one polling cycle per
+  transmitter and of the French translation
 - [BayerSe](https://github.com/BayerSe): longer polling interval
