@@ -2,7 +2,7 @@
 
 Notable changes of each version. Newer versions are on top.
 
-* 4.0.0 - not released yet - Configuration via the UI (config flow with USB discovery), covers and experimental Elero groups (one unconfirmed telegram per group command; the tested stick moves only the highest channel) managed in the options of the transmitter, one device per transmitter, automatic import of the YAML configuration, tests
+* 4.0.0 - December 1, 2026 - Configuration via the UI (config flow with USB discovery), covers and experimental Elero groups (one unconfirmed telegram per group command; the tested stick moves only the highest channel) managed in the options of the transmitter, one device per transmitter, automatic import of the YAML configuration, tests
 * 3.3.1 - March 11, 2024 [Fix Deprecated Constant Usage](https://github.com/W00D00/home-assistant-elero/pull/45)
 * 3.3 - May 12, 2023 [Using remote transmitter with ser2net](https://github.com/W00D00/home-assistant-elero/pull/40) & [Fix execution on HA2023.5.](https://github.com/W00D00/home-assistant-elero/pull/43)
 * 3.2.2 - November 17, 2022 [Introduce the unique ID](https://github.com/W00D00/home-assistant-elero/pull/38)
