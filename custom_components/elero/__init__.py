@@ -53,9 +53,11 @@ from .const import (
     DEVICE_NAME,
     DOMAIN,
     MANUFACTURER,
+    POSITION_BUTTON_KEYS,
     SUBENTRY_COVER,
     SUBENTRY_GROUP,
     TRANSMITTER_MODEL,
+    button_unique_id,
     cover_unique_id,
     group_unique_id,
     light_model,
@@ -70,7 +72,7 @@ from .transmitter import (
     discover_sticks,
 )
 
-__version__ = "4.8.0"
+__version__ = "4.9.0"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -80,7 +82,7 @@ _LOGGER = logging.getLogger(__name__)
 CHANNEL_CHECK_INTERVAL = timedelta(hours=1)
 ISSUE_CHANNELS_NOT_TAUGHT = "channels_not_taught"
 
-PLATFORMS = [Platform.COVER, Platform.LIGHT, Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.COVER, Platform.LIGHT, Platform.SENSOR]
 
 ELERO_TRANSMITTER_SCHEMA = vol.Schema(
     {
@@ -610,9 +612,15 @@ def _async_remove_stale_entities(hass: HomeAssistant, entry: EleroConfigEntry) -
     serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
     receivers = _configured_receivers(entry)
     channels = [cover[CONF_CHANNEL] for cover in entry.options.get(CONF_COVERS, [])]
-    configured = set(receivers) | {
-        f"{serial_number}_{channel}_elero_state" for channel in channels
-    }
+    configured = (
+        set(receivers)
+        | {f"{serial_number}_{channel}_elero_state" for channel in channels}
+        | {
+            button_unique_id(serial_number, channel, key)
+            for channel in channels
+            for key in POSITION_BUTTON_KEYS
+        }
+    )
     entity_registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
         if entity.unique_id not in configured:
