@@ -62,144 +62,128 @@
   "options": {
     "step": {
       "init": {
-        "title": "Volets, groupes et lumières",
-        "description": "Chaque volet, groupe Elero et lumière est un appareil distinct, connecté via l'émetteur.",
-        "menu_options": {
-          "add_cover": "Ajouter un volet",
-          "edit_cover": "Modifier un volet",
-          "remove_covers": "Supprimer des volets",
-          "add_group": "Ajouter un groupe Elero",
-          "edit_group": "Modifier un groupe Elero",
-          "remove_groups": "Supprimer des groupes Elero",
-          "add_light": "Ajouter une lumière",
-          "edit_light": "Modifier une lumière",
-          "remove_lights": "Supprimer des lumières",
-          "polling": "Intervalle d'interrogation"
-        }
-      },
-      "add_cover": {
-        "title": "Ajouter un volet",
-        "data": {
-          "name": "Nom",
-          "channel": "Canal",
-          "device_class": "Type",
-          "supported_features": "Fonctionnalités prises en charge",
-          "ventilation_position": "Position de ventilation",
-          "intermediate_position": "Position intermédiaire",
-          "tilt_step": "Durée du pas d’inclinaison"
-        },
-        "data_description": {
-          "ventilation_position": "Position (%) affichée pour la position de ventilation/inclinaison programmée ; le curseur de position l’utilise aussi. Le récepteur indique seulement qu’il y est, pas où elle se trouve.",
-          "intermediate_position": "Position (%) affichée pour la position intermédiaire programmée ; le curseur de position l’utilise aussi.",
-          "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames."
-        }
-      },
-      "edit_cover": {
-        "title": "Modifier un volet",
-        "data": {
-          "channel": "Volet"
-        }
-      },
-      "cover_details": {
-        "title": "Modifier un volet (canal {channel})",
-        "data": {
-          "name": "Nom",
-          "device_class": "Type",
-          "supported_features": "Fonctionnalités prises en charge",
-          "ventilation_position": "Position de ventilation",
-          "intermediate_position": "Position intermédiaire",
-          "tilt_step": "Durée du pas d’inclinaison"
-        },
-        "data_description": {
-          "ventilation_position": "Position (%) affichée pour la position de ventilation/inclinaison programmée ; le curseur de position l’utilise aussi. Le récepteur indique seulement qu’il y est, pas où elle se trouve.",
-          "intermediate_position": "Position (%) affichée pour la position intermédiaire programmée ; le curseur de position l’utilise aussi.",
-          "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames."
-        }
-      },
-      "remove_covers": {
-        "title": "Supprimer des volets",
-        "description": "Les entités des volets sélectionnés sont supprimées. Les groupes conservent leurs autres volets.",
-        "data": {
-          "channels": "Volets"
-        }
-      },
-      "add_group": {
-        "title": "Ajouter un groupe Elero",
-        "description": "Un groupe Elero envoie une seule commande radio à tous les canaux sélectionnés, les volets bougent donc en même temps. Expérimental : certains récepteurs peuvent ne pas réagir de façon fiable aux commandes de groupe.",
-        "data": {
-          "name": "Nom",
-          "channels": "Volets",
-          "supported_features": "Fonctionnalités prises en charge"
-        }
-      },
-      "edit_group": {
-        "title": "Modifier un groupe Elero",
-        "data": {
-          "id": "Groupe"
-        }
-      },
-      "group_details": {
-        "title": "Modifier un groupe Elero",
-        "data": {
-          "name": "Nom",
-          "channels": "Volets",
-          "supported_features": "Fonctionnalités prises en charge"
-        }
-      },
-      "remove_groups": {
-        "title": "Supprimer des groupes Elero",
-        "data": {
-          "groups": "Groupes"
-        }
-      },
-      "add_light": {
-        "title": "Ajouter une lumière",
-        "description": "Une lumière est un récepteur Elero de commutation ou de variation (par ex. un actionneur interrupteur ou variateur). Allumer envoie MONTÉE comme un appui court, éteindre envoie STOP. Pas encore testé avec du matériel réel, merci de partager votre expérience.",
-        "data": {
-          "name": "Nom",
-          "channel": "Canal",
-          "dimmable": "Variable"
-        },
-        "data_description": {
-          "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale."
-        }
-      },
-      "edit_light": {
-        "title": "Modifier une lumière",
-        "data": {
-          "channel": "Lumière"
-        }
-      },
-      "light_details": {
-        "title": "Modifier la lumière (canal {channel})",
-        "data": {
-          "name": "Nom",
-          "dimmable": "Variable"
-        },
-        "data_description": {
-          "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale."
-        }
-      },
-      "remove_lights": {
-        "title": "Supprimer des lumières",
-        "description": "Les entités des lumières sélectionnées sont supprimées.",
-        "data": {
-          "lights": "Lumières"
-        }
-      },
-      "polling": {
         "title": "Intervalle d'interrogation",
         "description": "Fréquence à laquelle l'état de chaque récepteur est demandé. Chaque interrogation est un télégramme radio ; les récepteurs en mouvement sont de toute façon interrogés toutes les 2 secondes, un intervalle plus long ne fait donc que retarder l'affichage des changements effectués avec une télécommande.",
         "data": {
           "scan_interval": "Intervalle d'interrogation"
         }
       }
+    }
+  },
+  "config_subentries": {
+    "cover": {
+      "entry_type": "Volet",
+      "initiate_flow": {
+        "user": "Ajouter un volet",
+        "reconfigure": "Modifier un volet"
+      },
+      "step": {
+        "user": {
+          "title": "Ajouter un volet",
+          "data": {
+            "name": "Nom",
+            "channel": "Canal",
+            "device_class": "Type",
+            "supported_features": "Fonctionnalités prises en charge",
+            "ventilation_position": "Position de ventilation",
+            "intermediate_position": "Position intermédiaire",
+            "tilt_step": "Durée du pas d’inclinaison"
+          },
+          "data_description": {
+            "ventilation_position": "Position (%) affichée pour la position de ventilation/inclinaison programmée ; les curseurs de position et d’inclinaison l’utilisent aussi. Le récepteur indique seulement qu’il y est, pas où elle se trouve.",
+            "intermediate_position": "Position (%) affichée pour la position intermédiaire programmée ; les curseurs de position et d’inclinaison l’utilisent aussi.",
+            "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames."
+          }
+        },
+        "reconfigure": {
+          "title": "Modifier un volet (canal {channel})",
+          "data": {
+            "name": "Nom",
+            "device_class": "Type",
+            "supported_features": "Fonctionnalités prises en charge",
+            "ventilation_position": "Position de ventilation",
+            "intermediate_position": "Position intermédiaire",
+            "tilt_step": "Durée du pas d’inclinaison"
+          },
+          "data_description": {
+            "ventilation_position": "Position (%) affichée pour la position de ventilation/inclinaison programmée ; les curseurs de position et d’inclinaison l’utilisent aussi. Le récepteur indique seulement qu’il y est, pas où elle se trouve.",
+            "intermediate_position": "Position (%) affichée pour la position intermédiaire programmée ; les curseurs de position et d’inclinaison l’utilisent aussi.",
+            "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames."
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "Tous les canaux de cet émetteur sont déjà utilisés.",
+        "reconfigure_successful": "Les paramètres ont été enregistrés."
+      }
     },
-    "error": {
-      "select_two_channels": "Sélectionnez au moins deux volets."
+    "group": {
+      "entry_type": "Groupe Elero",
+      "initiate_flow": {
+        "user": "Ajouter un groupe Elero",
+        "reconfigure": "Modifier un groupe Elero"
+      },
+      "step": {
+        "user": {
+          "title": "Ajouter un groupe Elero",
+          "description": "Un groupe Elero envoie une seule commande radio à tous les canaux sélectionnés, les volets bougent donc en même temps. Expérimental : certains récepteurs peuvent ne pas réagir de façon fiable aux commandes de groupe.",
+          "data": {
+            "name": "Nom",
+            "channels": "Volets",
+            "supported_features": "Fonctionnalités prises en charge"
+          }
+        },
+        "reconfigure": {
+          "title": "Modifier un groupe Elero",
+          "data": {
+            "name": "Nom",
+            "channels": "Volets",
+            "supported_features": "Fonctionnalités prises en charge"
+          }
+        }
+      },
+      "error": {
+        "select_two_channels": "Sélectionnez au moins deux volets."
+      },
+      "abort": {
+        "not_enough_covers": "Un groupe Elero nécessite au moins deux volets. Ajoutez d'abord des volets.",
+        "reconfigure_successful": "Les paramètres ont été enregistrés."
+      }
     },
-    "abort": {
-      "no_free_channels": "Tous les canaux de cet émetteur sont déjà utilisés."
+    "light": {
+      "entry_type": "Lumière",
+      "initiate_flow": {
+        "user": "Ajouter une lumière",
+        "reconfigure": "Modifier une lumière"
+      },
+      "step": {
+        "user": {
+          "title": "Ajouter une lumière",
+          "description": "Une lumière est un récepteur Elero de commutation ou de variation (par ex. un actionneur interrupteur ou variateur). Allumer envoie MONTÉE comme un appui court, éteindre envoie STOP. Pas encore testé avec du matériel réel, merci de partager votre expérience.",
+          "data": {
+            "name": "Nom",
+            "channel": "Canal",
+            "dimmable": "Variable"
+          },
+          "data_description": {
+            "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale."
+          }
+        },
+        "reconfigure": {
+          "title": "Modifier la lumière (canal {channel})",
+          "data": {
+            "name": "Nom",
+            "dimmable": "Variable"
+          },
+          "data_description": {
+            "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale."
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "Tous les canaux de cet émetteur sont déjà utilisés.",
+        "reconfigure_successful": "Les paramètres ont été enregistrés."
+      }
     }
   },
   "selector": {

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.cover import CoverDeviceClass, CoverEntityFeature
+from homeassistant.const import CONF_NAME
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
 
 DOMAIN = "elero"
 
@@ -73,9 +77,16 @@ MAX_TILT_STEP = 10000
 CONNECTION_SERIAL = "serial"
 CONNECTION_REMOTE = "remote"
 
-# Subentry types of config entry version 1, migrated to the entry options.
+# Config subentry types. Version 1 stored covers and groups as subentries,
+# version 2 in the entry options, version 3 again as subentries: every cover,
+# group and light is a subentry with a device of its own, so the device page
+# links to the subentry and its settings.
 SUBENTRY_COVER = "cover"
 SUBENTRY_GROUP = "group"
+SUBENTRY_LIGHT = "light"
+
+# Key of the subentry ID in the receiver dicts built from the subentries.
+CONF_SUBENTRY_ID = "subentry_id"
 
 # The transmitter supports 15 channels (channel 16 is buggy on the stick).
 MIN_CHANNEL = 1
@@ -106,6 +117,42 @@ DEFAULT_SUPPORTED_FEATURES = ["up", "down", "stop"]
 
 ATTR_ELERO_STATE = "elero_state"
 ATTR_CHANNELS = "channels"
+
+
+def channel_subentry_unique_id(channel: int) -> str:
+    """Return the subentry unique ID of a cover or light.
+
+    Covers and lights share it, so a channel is used only once.
+    """
+    return f"channel_{channel}"
+
+
+def _receivers(entry: ConfigEntry, subentry_type: str) -> list[dict[str, Any]]:
+    """Return the subentries of a type as dicts with name and subentry ID."""
+    return [
+        {**sub.data, CONF_NAME: sub.title, CONF_SUBENTRY_ID: sub.subentry_id}
+        for sub in entry.subentries.values()
+        if sub.subentry_type == subentry_type
+    ]
+
+
+def entry_covers(entry: ConfigEntry) -> list[dict[str, Any]]:
+    """Return the covers of a transmitter, sorted by channel."""
+    return sorted(
+        _receivers(entry, SUBENTRY_COVER), key=lambda cover: cover[CONF_CHANNEL]
+    )
+
+
+def entry_groups(entry: ConfigEntry) -> list[dict[str, Any]]:
+    """Return the Elero groups of a transmitter."""
+    return _receivers(entry, SUBENTRY_GROUP)
+
+
+def entry_lights(entry: ConfigEntry) -> list[dict[str, Any]]:
+    """Return the lights of a transmitter, sorted by channel."""
+    return sorted(
+        _receivers(entry, SUBENTRY_LIGHT), key=lambda light: light[CONF_CHANNEL]
+    )
 
 
 def signal_elero_state(serial_number: str, channel: int) -> str:

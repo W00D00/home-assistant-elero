@@ -62,144 +62,128 @@
   "options": {
     "step": {
       "init": {
-        "title": "Covers, groups and lights",
-        "description": "Each cover, Elero group and light is a device of its own, connected via the transmitter.",
-        "menu_options": {
-          "add_cover": "Add cover",
-          "edit_cover": "Change cover",
-          "remove_covers": "Remove covers",
-          "add_group": "Add Elero group",
-          "edit_group": "Change Elero group",
-          "remove_groups": "Remove Elero groups",
-          "add_light": "Add light",
-          "edit_light": "Change light",
-          "remove_lights": "Remove lights",
-          "polling": "Polling interval"
-        }
-      },
-      "add_cover": {
-        "title": "Add cover",
-        "data": {
-          "name": "Name",
-          "channel": "Channel",
-          "device_class": "Type",
-          "supported_features": "Supported functions",
-          "ventilation_position": "Ventilation position",
-          "intermediate_position": "Intermediate position",
-          "tilt_step": "Tilt step time"
-        },
-        "data_description": {
-          "ventilation_position": "Position (%) shown for the programmed ventilation/tilting position; the position slider also uses it. The receiver only reports that it is there, not where it is.",
-          "intermediate_position": "Position (%) shown for the programmed intermediate position; the position slider also uses it.",
-          "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little."
-        }
-      },
-      "edit_cover": {
-        "title": "Change cover",
-        "data": {
-          "channel": "Cover"
-        }
-      },
-      "cover_details": {
-        "title": "Change cover (channel {channel})",
-        "data": {
-          "name": "Name",
-          "device_class": "Type",
-          "supported_features": "Supported functions",
-          "ventilation_position": "Ventilation position",
-          "intermediate_position": "Intermediate position",
-          "tilt_step": "Tilt step time"
-        },
-        "data_description": {
-          "ventilation_position": "Position (%) shown for the programmed ventilation/tilting position; the position slider also uses it. The receiver only reports that it is there, not where it is.",
-          "intermediate_position": "Position (%) shown for the programmed intermediate position; the position slider also uses it.",
-          "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little."
-        }
-      },
-      "remove_covers": {
-        "title": "Remove covers",
-        "description": "The entities of the selected covers are removed. Groups keep their other covers.",
-        "data": {
-          "channels": "Covers"
-        }
-      },
-      "add_group": {
-        "title": "Add Elero group",
-        "description": "An Elero group sends one radio command to all selected channels, so the covers move at the same time. Experimental: some receivers may not react reliably to group commands.",
-        "data": {
-          "name": "Name",
-          "channels": "Covers",
-          "supported_features": "Supported functions"
-        }
-      },
-      "edit_group": {
-        "title": "Change Elero group",
-        "data": {
-          "id": "Group"
-        }
-      },
-      "group_details": {
-        "title": "Change Elero group",
-        "data": {
-          "name": "Name",
-          "channels": "Covers",
-          "supported_features": "Supported functions"
-        }
-      },
-      "remove_groups": {
-        "title": "Remove Elero groups",
-        "data": {
-          "groups": "Groups"
-        }
-      },
-      "add_light": {
-        "title": "Add light",
-        "description": "A light is a switching or dimming receiver of Elero (e.g. a light switch or dimmer actuator). Turn on sends UP as a short button press, turn off sends STOP. Not tested with real hardware yet, please report your experience.",
-        "data": {
-          "name": "Name",
-          "channel": "Channel",
-          "dimmable": "Dimmable"
-        },
-        "data_description": {
-          "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness."
-        }
-      },
-      "edit_light": {
-        "title": "Change light",
-        "data": {
-          "channel": "Light"
-        }
-      },
-      "light_details": {
-        "title": "Change light (channel {channel})",
-        "data": {
-          "name": "Name",
-          "dimmable": "Dimmable"
-        },
-        "data_description": {
-          "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness."
-        }
-      },
-      "remove_lights": {
-        "title": "Remove lights",
-        "description": "The entities of the selected lights are removed.",
-        "data": {
-          "lights": "Lights"
-        }
-      },
-      "polling": {
         "title": "Polling interval",
         "description": "How often the state of every receiver is asked for. Each poll is a radio telegram; moving receivers are polled every 2 seconds anyway, so a longer interval only delays changes made with a remote.",
         "data": {
           "scan_interval": "Polling interval"
         }
       }
+    }
+  },
+  "config_subentries": {
+    "cover": {
+      "entry_type": "Cover",
+      "initiate_flow": {
+        "user": "Add cover",
+        "reconfigure": "Change cover"
+      },
+      "step": {
+        "user": {
+          "title": "Add cover",
+          "data": {
+            "name": "Name",
+            "channel": "Channel",
+            "device_class": "Type",
+            "supported_features": "Supported functions",
+            "ventilation_position": "Ventilation position",
+            "intermediate_position": "Intermediate position",
+            "tilt_step": "Tilt step time"
+          },
+          "data_description": {
+            "ventilation_position": "Position (%) shown for the programmed ventilation/tilting position; the position and tilt sliders also use it. The receiver only reports that it is there, not where it is.",
+            "intermediate_position": "Position (%) shown for the programmed intermediate position; the position and tilt sliders also use it.",
+            "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little."
+          }
+        },
+        "reconfigure": {
+          "title": "Change cover (channel {channel})",
+          "data": {
+            "name": "Name",
+            "device_class": "Type",
+            "supported_features": "Supported functions",
+            "ventilation_position": "Ventilation position",
+            "intermediate_position": "Intermediate position",
+            "tilt_step": "Tilt step time"
+          },
+          "data_description": {
+            "ventilation_position": "Position (%) shown for the programmed ventilation/tilting position; the position and tilt sliders also use it. The receiver only reports that it is there, not where it is.",
+            "intermediate_position": "Position (%) shown for the programmed intermediate position; the position and tilt sliders also use it.",
+            "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little."
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "All channels of this transmitter are already in use.",
+        "reconfigure_successful": "The settings were saved."
+      }
     },
-    "error": {
-      "select_two_channels": "Select at least two covers."
+    "group": {
+      "entry_type": "Elero group",
+      "initiate_flow": {
+        "user": "Add Elero group",
+        "reconfigure": "Change Elero group"
+      },
+      "step": {
+        "user": {
+          "title": "Add Elero group",
+          "description": "An Elero group sends one radio command to all selected channels, so the covers move at the same time. Experimental: some receivers may not react reliably to group commands.",
+          "data": {
+            "name": "Name",
+            "channels": "Covers",
+            "supported_features": "Supported functions"
+          }
+        },
+        "reconfigure": {
+          "title": "Change Elero group",
+          "data": {
+            "name": "Name",
+            "channels": "Covers",
+            "supported_features": "Supported functions"
+          }
+        }
+      },
+      "error": {
+        "select_two_channels": "Select at least two covers."
+      },
+      "abort": {
+        "not_enough_covers": "An Elero group needs at least two covers. Add covers first.",
+        "reconfigure_successful": "The settings were saved."
+      }
     },
-    "abort": {
-      "no_free_channels": "All channels of this transmitter are already in use."
+    "light": {
+      "entry_type": "Light",
+      "initiate_flow": {
+        "user": "Add light",
+        "reconfigure": "Change light"
+      },
+      "step": {
+        "user": {
+          "title": "Add light",
+          "description": "A light is a switching or dimming receiver of Elero (e.g. a light switch or dimmer actuator). Turn on sends UP as a short button press, turn off sends STOP. Not tested with real hardware yet, please report your experience.",
+          "data": {
+            "name": "Name",
+            "channel": "Channel",
+            "dimmable": "Dimmable"
+          },
+          "data_description": {
+            "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness."
+          }
+        },
+        "reconfigure": {
+          "title": "Change light (channel {channel})",
+          "data": {
+            "name": "Name",
+            "dimmable": "Dimmable"
+          },
+          "data_description": {
+            "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness."
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "All channels of this transmitter are already in use.",
+        "reconfigure_successful": "The settings were saved."
+      }
     }
   },
   "selector": {

@@ -190,9 +190,13 @@ async def test_issue_follows_options_change(
     assert _issue(hass, config_entry) is not None
 
     # Removing the untaught cover clears the warning.
-    hass.config_entries.async_update_entry(
+    hass.config_entries.async_remove_subentry(
         config_entry,
-        options={**config_entry.options, "covers": [cover_options(1, "Living room")]},
+        next(
+            sub.subentry_id
+            for sub in config_entry.subentries.values()
+            if sub.subentry_type == "cover" and sub.data["channel"] == 2
+        ),
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert _issue(hass, config_entry) is None

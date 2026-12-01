@@ -62,144 +62,128 @@
   "options": {
     "step": {
       "init": {
-        "title": "Covers, Gruppen und Lichter",
-        "description": "Jedes Cover, jede Elero-Gruppe und jedes Licht ist ein eigenes Gerät, verbunden über den Sender.",
-        "menu_options": {
-          "add_cover": "Cover hinzufügen",
-          "edit_cover": "Cover ändern",
-          "remove_covers": "Covers entfernen",
-          "add_group": "Elero-Gruppe hinzufügen",
-          "edit_group": "Elero-Gruppe ändern",
-          "remove_groups": "Elero-Gruppen entfernen",
-          "add_light": "Licht hinzufügen",
-          "edit_light": "Licht ändern",
-          "remove_lights": "Lichter entfernen",
-          "polling": "Abfrageintervall"
-        }
-      },
-      "add_cover": {
-        "title": "Cover hinzufügen",
-        "data": {
-          "name": "Name",
-          "channel": "Kanal",
-          "device_class": "Typ",
-          "supported_features": "Unterstützte Funktionen",
-          "ventilation_position": "Lüftungsposition",
-          "intermediate_position": "Zwischenposition",
-          "tilt_step": "Wendeschritt-Zeit"
-        },
-        "data_description": {
-          "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positionsregler nutzt sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
-          "intermediate_position": "Position (%), die für die programmierte Zwischenposition angezeigt wird; auch der Positionsregler nutzt sie.",
-          "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden."
-        }
-      },
-      "edit_cover": {
-        "title": "Cover ändern",
-        "data": {
-          "channel": "Cover"
-        }
-      },
-      "cover_details": {
-        "title": "Cover ändern (Kanal {channel})",
-        "data": {
-          "name": "Name",
-          "device_class": "Typ",
-          "supported_features": "Unterstützte Funktionen",
-          "ventilation_position": "Lüftungsposition",
-          "intermediate_position": "Zwischenposition",
-          "tilt_step": "Wendeschritt-Zeit"
-        },
-        "data_description": {
-          "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positionsregler nutzt sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
-          "intermediate_position": "Position (%), die für die programmierte Zwischenposition angezeigt wird; auch der Positionsregler nutzt sie.",
-          "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden."
-        }
-      },
-      "remove_covers": {
-        "title": "Covers entfernen",
-        "description": "Die Entitäten der gewählten Covers werden entfernt. Gruppen behalten ihre übrigen Covers.",
-        "data": {
-          "channels": "Covers"
-        }
-      },
-      "add_group": {
-        "title": "Elero-Gruppe hinzufügen",
-        "description": "Eine Elero-Gruppe sendet einen einzigen Funkbefehl an alle gewählten Kanäle, die Rollos fahren also gleichzeitig. Experimentell: Manche Empfänger reagieren auf Gruppenbefehle nicht zuverlässig.",
-        "data": {
-          "name": "Name",
-          "channels": "Covers",
-          "supported_features": "Unterstützte Funktionen"
-        }
-      },
-      "edit_group": {
-        "title": "Elero-Gruppe ändern",
-        "data": {
-          "id": "Gruppe"
-        }
-      },
-      "group_details": {
-        "title": "Elero-Gruppe ändern",
-        "data": {
-          "name": "Name",
-          "channels": "Covers",
-          "supported_features": "Unterstützte Funktionen"
-        }
-      },
-      "remove_groups": {
-        "title": "Elero-Gruppen entfernen",
-        "data": {
-          "groups": "Gruppen"
-        }
-      },
-      "add_light": {
-        "title": "Licht hinzufügen",
-        "description": "Ein Licht ist ein Schalt- oder Dimmempfänger von Elero (z. B. ein Schalt- oder Dimmaktor). Einschalten sendet AUF als kurzen Tastendruck, Ausschalten sendet STOPP. Noch nicht mit echter Hardware getestet, bitte berichte deine Erfahrungen.",
-        "data": {
-          "name": "Name",
-          "channel": "Kanal",
-          "dimmable": "Dimmbar"
-        },
-        "data_description": {
-          "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu."
-        }
-      },
-      "edit_light": {
-        "title": "Licht ändern",
-        "data": {
-          "channel": "Licht"
-        }
-      },
-      "light_details": {
-        "title": "Licht ändern (Kanal {channel})",
-        "data": {
-          "name": "Name",
-          "dimmable": "Dimmbar"
-        },
-        "data_description": {
-          "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu."
-        }
-      },
-      "remove_lights": {
-        "title": "Lichter entfernen",
-        "description": "Die Entitäten der ausgewählten Lichter werden entfernt.",
-        "data": {
-          "lights": "Lichter"
-        }
-      },
-      "polling": {
         "title": "Abfrageintervall",
         "description": "Wie oft der Zustand jedes Empfängers abgefragt wird. Jede Abfrage ist ein Funktelegramm; fahrende Empfänger werden ohnehin alle 2 Sekunden abgefragt, ein längeres Intervall verzögert nur Änderungen über eine Fernbedienung.",
         "data": {
           "scan_interval": "Abfrageintervall"
         }
       }
+    }
+  },
+  "config_subentries": {
+    "cover": {
+      "entry_type": "Cover",
+      "initiate_flow": {
+        "user": "Cover hinzufügen",
+        "reconfigure": "Cover ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Cover hinzufügen",
+          "data": {
+            "name": "Name",
+            "channel": "Kanal",
+            "device_class": "Typ",
+            "supported_features": "Unterstützte Funktionen",
+            "ventilation_position": "Lüftungsposition",
+            "intermediate_position": "Zwischenposition",
+            "tilt_step": "Wendeschritt-Zeit"
+          },
+          "data_description": {
+            "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
+            "intermediate_position": "Position (%), die für die programmierte Zwischenposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie.",
+            "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden."
+          }
+        },
+        "reconfigure": {
+          "title": "Cover ändern (Kanal {channel})",
+          "data": {
+            "name": "Name",
+            "device_class": "Typ",
+            "supported_features": "Unterstützte Funktionen",
+            "ventilation_position": "Lüftungsposition",
+            "intermediate_position": "Zwischenposition",
+            "tilt_step": "Wendeschritt-Zeit"
+          },
+          "data_description": {
+            "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
+            "intermediate_position": "Position (%), die für die programmierte Zwischenposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie.",
+            "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden."
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "Alle Kanäle dieses Transmitters sind bereits belegt.",
+        "reconfigure_successful": "Die Einstellungen wurden gespeichert."
+      }
     },
-    "error": {
-      "select_two_channels": "Mindestens zwei Covers auswählen."
+    "group": {
+      "entry_type": "Elero-Gruppe",
+      "initiate_flow": {
+        "user": "Elero-Gruppe hinzufügen",
+        "reconfigure": "Elero-Gruppe ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Elero-Gruppe hinzufügen",
+          "description": "Eine Elero-Gruppe sendet einen einzigen Funkbefehl an alle gewählten Kanäle, die Rollos fahren also gleichzeitig. Experimentell: Manche Empfänger reagieren auf Gruppenbefehle nicht zuverlässig.",
+          "data": {
+            "name": "Name",
+            "channels": "Covers",
+            "supported_features": "Unterstützte Funktionen"
+          }
+        },
+        "reconfigure": {
+          "title": "Elero-Gruppe ändern",
+          "data": {
+            "name": "Name",
+            "channels": "Covers",
+            "supported_features": "Unterstützte Funktionen"
+          }
+        }
+      },
+      "error": {
+        "select_two_channels": "Mindestens zwei Covers auswählen."
+      },
+      "abort": {
+        "not_enough_covers": "Eine Elero-Gruppe braucht mindestens zwei Covers. Lege zuerst Covers an.",
+        "reconfigure_successful": "Die Einstellungen wurden gespeichert."
+      }
     },
-    "abort": {
-      "no_free_channels": "Alle Kanäle dieses Transmitters sind bereits belegt."
+    "light": {
+      "entry_type": "Licht",
+      "initiate_flow": {
+        "user": "Licht hinzufügen",
+        "reconfigure": "Licht ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Licht hinzufügen",
+          "description": "Ein Licht ist ein Schalt- oder Dimmempfänger von Elero (z. B. ein Schalt- oder Dimmaktor). Einschalten sendet AUF als kurzen Tastendruck, Ausschalten sendet STOPP. Noch nicht mit echter Hardware getestet, bitte berichte deine Erfahrungen.",
+          "data": {
+            "name": "Name",
+            "channel": "Kanal",
+            "dimmable": "Dimmbar"
+          },
+          "data_description": {
+            "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu."
+          }
+        },
+        "reconfigure": {
+          "title": "Licht ändern (Kanal {channel})",
+          "data": {
+            "name": "Name",
+            "dimmable": "Dimmbar"
+          },
+          "data_description": {
+            "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu."
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "Alle Kanäle dieses Transmitters sind bereits belegt.",
+        "reconfigure_successful": "Die Einstellungen wurden gespeichert."
+      }
     }
   },
   "selector": {

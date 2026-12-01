@@ -11,7 +11,7 @@ import voluptuous as vol
 
 from homeassistant.components.cover import DOMAIN as COVER_DOMAIN
 from homeassistant.config import config_per_platform
-from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -40,6 +40,7 @@ from .const import (
     CONF_REMOTE_TRANSMITTERS,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_STOPBITS,
+    CONF_SUBENTRY_ID,
     CONF_SUPPORTED_FEATURES,
     CONF_TRANSMITTER_SERIAL_NUMBER,
     CONF_TRANSMITTERS,
@@ -57,6 +58,9 @@ from .const import (
     SUBENTRY_GROUP,
     TRANSMITTER_MODEL,
     cover_unique_id,
+    entry_covers,
+    entry_groups,
+    entry_lights,
     group_unique_id,
     light_model,
     light_unique_id,
@@ -70,7 +74,7 @@ from .transmitter import (
     discover_sticks,
 )
 
-__version__ = "4.8.0"
+__version__ = "4.9.0"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -362,18 +366,26 @@ def transmitter_device_name(hass: HomeAssistant, entry: EleroConfigEntry) -> str
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> bool:
-    """Migrate an entry from cover and group subentries to the options.
+    """Migrate an entry to version 3 (covers, groups and lights as subentries).
 
-    Version 1 stored every cover and group as a subentry with a device of its
-    own. A device belongs to a single subentry, so the covers could not share
-    the transmitter device. Version 2 stores them in the entry options and all
-    entities belong to the transmitter device.
+    Version 1 stored covers and groups as subentries, all on the transmitter
+    device. Version 2 moved them to the entry options, as a device belongs to
+    a single subentry. Since 4.1.0 every cover, group and light has a device
+    of its own, so version 3 stores each as a subentry again: its device
+    links to the subentry, and the device page offers its settings.
     """
-    if entry.version > 2:
+    if entry.version > 3:
         return False
+    if entry.version == 1:
+        _async_migrate_v1(hass, entry)
     if entry.version == 2:
-        return True
+        _async_migrate_v2(hass, entry)
+    return True
 
+
+@callback
+def _async_migrate_v1(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
+    """Move the version 1 cover and group subentries to the options."""
     # Deferred import: the config flow imports this package.
     from .config_flow import cover_option, entry_options, group_option  # noqa: PLC0415
 
@@ -439,11 +451,139 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> b
         len(covers),
         len(groups),
     )
-    return True
+
+
+@callback
+def _async_migrate_v2(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
+    """Move the covers, groups and lights from the options to subentries.
+
+    Devices and entities move to their subentry; unique IDs, entity IDs,
+    names and areas are kept.
+    """
+    # Deferred import: the config flow imports this package.
+    from .config_flow import cover_subentry, group_subentry, light_subentry  # noqa: PLC0415
+
+    serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
+    options = dict(entry.options)
+    covers = options.pop(CONF_COVERS, [])
+    groups = options.pop(CONF_GROUPS, [])
+    lights = options.pop(CONF_LIGHTS, [])
+
+    # (subentry, unique ID of its device, its entities as (domain, unique ID))
+    receivers: list[tuple[Any, str, list[tuple[str, str]]]] = []
+    for cover in covers:
+        unique_id = cover_unique_id(serial_number, cover[CONF_CHANNEL])
+        receivers.append(
+            (
+                cover_subentry(cover),
+                unique_id,
+                [
+                    (COVER_DOMAIN, unique_id),
+                    (
+                        Platform.SENSOR,
+                        f"{serial_number}_{cover[CONF_CHANNEL]}_elero_state",
+                    ),
+                ],
+            )
+        )
+    for group in groups:
+        unique_id = group_unique_id(serial_number, group[CONF_GROUP_ID])
+        receivers.append(
+            (group_subentry(group), unique_id, [(COVER_DOMAIN, unique_id)])
+        )
+    for light in lights:
+        unique_id = light_unique_id(serial_number, light[CONF_CHANNEL])
+        receivers.append(
+            (light_subentry(light), unique_id, [(Platform.LIGHT, unique_id)])
+        )
+
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    used: set[str] = set()
+    for data, device_unique_id, entities in receivers:
+        if data["unique_id"] is not None and data["unique_id"] in used:
+            _LOGGER.warning(
+                "Elero transmitter %s: '%s' uses a channel twice, it is dropped",
+                serial_number,
+                data["title"],
+            )
+            continue
+        used.add(data["unique_id"])
+        subentry = ConfigSubentry(**data)
+        hass.config_entries.async_add_subentry(entry, subentry)
+        device = _async_get_entry_device(
+            device_registry, entry.entry_id, device_unique_id
+        )
+        if device is not None:
+            async_move_device_to_subentry(
+                device_registry, device, entry.entry_id, subentry.subentry_id
+            )
+        for domain, unique_id in entities:
+            entity_id = entity_registry.async_get_entity_id(domain, DOMAIN, unique_id)
+            if entity_id is not None:
+                entity_registry.async_update_entity(
+                    entity_id, config_subentry_id=subentry.subentry_id
+                )
+
+    hass.config_entries.async_update_entry(entry, options=options, version=3)
+    _LOGGER.info(
+        "Migrated Elero transmitter %s: %d covers, %d groups and %d lights "
+        "moved to subentries",
+        serial_number,
+        len(covers),
+        len(groups),
+        len(lights),
+    )
+
+
+@callback
+def _async_get_entry_device(
+    device_registry: dr.DeviceRegistry, entry_id: str, unique_id: str
+) -> dr.DeviceEntry | None:
+    """Return the device of the entry with the identifier (DOMAIN, unique_id).
+
+    async_get_device is deprecated since Home Assistant 2026.8; older versions
+    lack async_get_device_by_identifier.
+    """
+    get_by_identifier = getattr(device_registry, "async_get_device_by_identifier", None)
+    if get_by_identifier is not None:
+        return get_by_identifier((DOMAIN, unique_id), entry_id)
+    return device_registry.async_get_device(identifiers={(DOMAIN, unique_id)})
+
+
+@callback
+def async_move_device_to_subentry(
+    device_registry: dr.DeviceRegistry,
+    device: dr.DeviceEntry,
+    entry_id: str,
+    subentry_id: str,
+) -> None:
+    """Move a device of the entry to one of its subentries.
+
+    Home Assistant 2026.8 added new_config_subentry_id for this. Older
+    versions add the device to the subentry and then remove it from the
+    entry without subentry (deprecated since 2026.8, works until 2027.8).
+    """
+    try:
+        device_registry.async_update_device(
+            device.id, new_config_subentry_id=subentry_id
+        )
+    except TypeError:
+        device_registry.async_update_device(
+            device.id,
+            add_config_entry_id=entry_id,
+            add_config_subentry_id=subentry_id,
+        )
+        device_registry.async_update_device(
+            device.id,
+            remove_config_entry_id=entry_id,
+            remove_config_subentry_id=None,
+        )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> bool:
     """Set up an Elero transmitter from a config entry."""
+    _async_prune_groups(hass, entry)
     try:
         transmitter = await hass.async_add_executor_job(_connect, dict(entry.data))
     except EleroError as err:
@@ -465,6 +605,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
     return True
 
 
+@callback
+def _async_prune_groups(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
+    """Drop removed covers from the groups.
+
+    A group with fewer than two covers left is removed.
+    """
+    channels = {cover[CONF_CHANNEL] for cover in entry_covers(entry)}
+    for subentry in list(entry.subentries.values()):
+        if subentry.subentry_type != SUBENTRY_GROUP:
+            continue
+        members = list(subentry.data[CONF_CHANNELS])
+        kept = [channel for channel in members if channel in channels]
+        if kept == members:
+            continue
+        if len(kept) < 2:
+            _LOGGER.info("Removing Elero group '%s': too few covers", subentry.title)
+            hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+        else:
+            hass.config_entries.async_update_subentry(
+                entry, subentry, data={**subentry.data, CONF_CHANNELS: kept}
+            )
+
+
 def untaught_issue_id(entry: EleroConfigEntry) -> str:
     """Return the ID of the repair issue about untaught channels."""
     return f"{ISSUE_CHANNELS_NOT_TAUGHT}_{entry.entry_id}"
@@ -472,15 +635,9 @@ def untaught_issue_id(entry: EleroConfigEntry) -> str:
 
 def _configured_channels(entry: EleroConfigEntry) -> dict[int, str]:
     """Return the names of the configured covers and lights by channel."""
-    channels = {
-        cover[CONF_CHANNEL]: cover[CONF_NAME]
-        for cover in entry.options.get(CONF_COVERS, [])
-    }
+    channels = {cover[CONF_CHANNEL]: cover[CONF_NAME] for cover in entry_covers(entry)}
     channels.update(
-        {
-            light[CONF_CHANNEL]: light[CONF_NAME]
-            for light in entry.options.get(CONF_LIGHTS, [])
-        }
+        {light[CONF_CHANNEL]: light[CONF_NAME] for light in entry_lights(entry)}
     )
     return channels
 
@@ -574,23 +731,31 @@ def _async_start_channel_check(hass: HomeAssistant, entry: EleroConfigEntry) -> 
     )
 
 
-def _configured_receivers(entry: EleroConfigEntry) -> dict[str, tuple[str, str]]:
-    """Return name and model of each configured cover and group by unique ID."""
+def _configured_receivers(
+    entry: EleroConfigEntry,
+) -> dict[str, tuple[str, str, str]]:
+    """Return name, model and subentry ID of each cover, group and light.
+
+    Keyed by the unique ID of the main entity, which is also the device
+    identifier.
+    """
     serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
     receivers = {
         cover_unique_id(serial_number, cover[CONF_CHANNEL]): (
             cover[CONF_NAME],
             cover.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS).capitalize(),
+            cover[CONF_SUBENTRY_ID],
         )
-        for cover in entry.options.get(CONF_COVERS, [])
+        for cover in entry_covers(entry)
     }
     receivers.update(
         {
             group_unique_id(serial_number, group[CONF_GROUP_ID]): (
                 group[CONF_NAME],
                 "Elero group",
+                group[CONF_SUBENTRY_ID],
             )
-            for group in entry.options.get(CONF_GROUPS, [])
+            for group in entry_groups(entry)
         }
     )
     receivers.update(
@@ -598,8 +763,9 @@ def _configured_receivers(entry: EleroConfigEntry) -> dict[str, tuple[str, str]]
             light_unique_id(serial_number, light[CONF_CHANNEL]): (
                 light[CONF_NAME],
                 light_model(light.get(CONF_DIMMABLE, False)),
+                light[CONF_SUBENTRY_ID],
             )
-            for light in entry.options.get(CONF_LIGHTS, [])
+            for light in entry_lights(entry)
         }
     )
     return receivers
@@ -609,7 +775,7 @@ def _async_remove_stale_entities(hass: HomeAssistant, entry: EleroConfigEntry) -
     """Remove the entities and devices of covers and groups no longer configured."""
     serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
     receivers = _configured_receivers(entry)
-    channels = [cover[CONF_CHANNEL] for cover in entry.options.get(CONF_COVERS, [])]
+    channels = [cover[CONF_CHANNEL] for cover in entry_covers(entry)]
     configured = set(receivers) | {
         f"{serial_number}_{channel}_elero_state" for channel in channels
     }
@@ -639,9 +805,10 @@ def _async_move_to_cover_devices(
     """
     device_registry = dr.async_get(hass)
     entity_registry = er.async_get(hass)
-    for unique_id, (name, model) in _configured_receivers(entry).items():
+    for unique_id, (name, model, subentry_id) in _configured_receivers(entry).items():
         device = device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
+            config_subentry_id=subentry_id,
             **receiver_device_info(unique_id, name, model),
         )
         device_changes: dict[str, Any] = {}

@@ -47,9 +47,9 @@ from .const import (
     CONF_CHANNEL,
     CONF_CHANNELS,
     CONF_GROUP_ID,
-    CONF_GROUPS,
     CONF_INTERMEDIATE_POSITION,
     CONF_SCAN_INTERVAL,
+    CONF_SUBENTRY_ID,
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
@@ -66,6 +66,8 @@ from .const import (
     MIN_TILT_STEP,
     SUPPORTED_FEATURES,
     cover_unique_id,
+    entry_covers,
+    entry_groups,
     group_unique_id,
     receiver_device_info,
     signal_elero_state,
@@ -280,21 +282,38 @@ def _with_positions(
 ) -> tuple[bool | None, bool, bool, int | None, int | None]:
     """Replace the default ventilation/intermediate position of a state.
 
-    Only the cover position changes; the tilt position keeps the defaults.
+    Applies to the cover position and the tilt position.
     """
+
+    def _replace(value: int | None) -> int | None:
+        if value == POSITION_TILT_VENTILATION:
+            return ventilation
+        if value == POSITION_INTERMEDIATE:
+            return intermediate
+        return value
+
     closed, opening, closing, position, tilt = state
-    if position == POSITION_TILT_VENTILATION:
-        position = ventilation
-    elif position == POSITION_INTERMEDIATE:
-        position = intermediate
-    return closed, opening, closing, position, tilt
+    return closed, opening, closing, _replace(position), _replace(tilt)
 
 
-def tilt_to_payload(tilt_position: int) -> int:
-    """Map a tilt slider position to an Elero command."""
-    if tilt_position <= 50:
-        return PAYLOAD_VENTILATION_POS_TILTING
-    return PAYLOAD_INTERMEDIATE_POS
+def tilt_to_payload(
+    tilt_position: int,
+    ventilation: int = DEFAULT_VENTILATION_POSITION,
+    intermediate: int = DEFAULT_INTERMEDIATE_POSITION,
+) -> int:
+    """Map a tilt slider position to the closer of the two programmed positions.
+
+    Halfway between them, the lower one wins (with the defaults 25 and 75:
+    0-50 ventilation, 51-100 intermediate).
+    """
+    targets = sorted(
+        [
+            (ventilation, PAYLOAD_VENTILATION_POS_TILTING),
+            (intermediate, PAYLOAD_INTERMEDIATE_POS),
+        ],
+        key=lambda target: target[0],
+    )
+    return min(targets, key=lambda target: abs(target[0] - tilt_position))[1]
 
 
 async def async_setup_platform(
@@ -323,8 +342,7 @@ async def async_setup_entry(
     runtime = entry.runtime_data
     transmitter = runtime.transmitter
 
-    covers: list[CoverEntity] = []
-    for options in entry.options.get(CONF_COVERS, []):
+    for options in entry_covers(entry):
         cover = EleroCover(
             transmitter,
             name=options[CONF_NAME],
@@ -342,9 +360,11 @@ async def async_setup_entry(
             tilt_step=options.get(CONF_TILT_STEP, DEFAULT_TILT_STEP),
         )
         runtime.covers[cover.channel] = cover
-        covers.append(cover)
+        # Each cover belongs to its subentry, so its device links to the
+        # cover settings.
+        async_add_entities([cover], config_subentry_id=options[CONF_SUBENTRY_ID])
 
-    for options in entry.options.get(CONF_GROUPS, []):
+    for options in entry_groups(entry):
         members = [
             runtime.covers[channel]
             for channel in options[CONF_CHANNELS]
@@ -355,16 +375,18 @@ async def async_setup_entry(
                 "Elero group '%s' has no configured covers", options[CONF_NAME]
             )
             continue
-        covers.append(
-            EleroGroupCover(
-                transmitter,
-                name=options[CONF_NAME],
-                group_id=options[CONF_GROUP_ID],
-                members=members,
-                supported_features=options[CONF_SUPPORTED_FEATURES],
-            )
+        async_add_entities(
+            [
+                EleroGroupCover(
+                    transmitter,
+                    name=options[CONF_NAME],
+                    group_id=options[CONF_GROUP_ID],
+                    members=members,
+                    supported_features=options[CONF_SUPPORTED_FEATURES],
+                )
+            ],
+            config_subentry_id=options[CONF_SUBENTRY_ID],
         )
-    async_add_entities(covers)
     async_get_current_platform().async_register_entity_service(
         SERVICE_TILT_STEP, TILT_STEP_SCHEMA, "async_tilt_step"
     )
@@ -481,7 +503,13 @@ class _EleroCommands(CoverEntity):
 
     async def async_set_cover_tilt_position(self, **kwargs: Any) -> None:
         """Move the cover tilt to the closest Elero tilt position."""
-        await self._async_send(tilt_to_payload(kwargs[ATTR_TILT_POSITION]))
+        await self._async_send(
+            tilt_to_payload(
+                kwargs[ATTR_TILT_POSITION],
+                self._ventilation_position,
+                self._intermediate_position,
+            )
+        )
 
     async def async_tilt_step(
         self, direction: str, duration: int | None = None

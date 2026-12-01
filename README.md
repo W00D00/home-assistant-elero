@@ -104,19 +104,19 @@ transmitter.
 
 ### 2. Covers
 
-A cover is one Elero receiver (motor) on one channel of the stick. Covers are
-managed with **Configure** on the transmitter entry (*Settings → Devices &
-services → Elero → ⚙ Configure*). The menu shows:
+A cover is one Elero receiver (motor) on one channel of the stick. Every cover,
+[Elero group](#3-elero-groups-experimental) and [light](#lights-experimental) is
+an entry of its own below the transmitter (a config subentry) with a device of
+its own:
 
-| Menu item                 | Shown when                    |
-| ------------------------- | ----------------------------- |
-| Add cover                 | always                        |
-| Change cover              | at least one cover exists     |
-| Remove covers             | at least one cover exists     |
-| Add Elero group           | at least two covers exist     |
-| Change Elero group        | at least one group exists     |
-| Remove Elero groups       | at least one group exists     |
-| Polling interval          | always                        |
+| What                     | Where                                                              |
+| ------------------------ | ------------------------------------------------------------------ |
+| Add a cover              | *Settings → Devices & services → Elero → Add cover*                |
+| Change a cover           | ⚙ on the device page of the cover, or ⚙ next to it on the Elero page |
+| Remove a cover           | ⋮ → *Delete* next to the cover on the Elero page                   |
+| Add / change a group     | *Add Elero group*, ⚙ on the device page of the group               |
+| Add / change a light     | *Add light*, ⚙ on the device page of the light                     |
+| Polling interval         | *Configure* on the transmitter entry                               |
 
 **Add cover** asks for:
 
@@ -147,7 +147,8 @@ services → Elero → ⚙ Configure*). The menu shows:
   75 %): where the programmed ventilation/tilting and intermediate positions of
   this receiver are, in percent (1–99, 0 = bottom, 100 = top). The receiver only
   reports that it stopped in one of these positions, not where they are, so Home
-  Assistant shows the values you set here. The position slider uses them too, see
+  Assistant shows the values you set here, as position and as tilt position. The
+  position and tilt sliders use them too, see
   [Controlling a cover](#controlling-a-cover). Example: if the ventilation
   position of a roller shutter is just below the top, set it to 90 %. Values set
   here do not change the receiver; the positions themselves are still programmed
@@ -166,25 +167,25 @@ services → Elero → ⚙ Configure*). The menu shows:
 - *Tilt step time* (default 20 ms): the default length of the
   [tilt step](#tilt-step-turning-the-slats-a-little) of this cover.
 
-**Change cover** first asks which cover (listed as *channel: name*), then lets you
-change its name, type, supported functions, ventilation and intermediate
-position and tilt step time. The channel cannot be changed;
-remove the cover and add it again on the other channel instead.
+**Change cover** (the ⚙ on the device page of the cover) changes its name, type,
+supported functions, ventilation and intermediate position and tilt step time.
+The channel cannot be changed; remove the cover and add it again on the other
+channel instead.
 
-**Remove covers** removes the selected covers with their entities and devices.
-Elero groups keep their other covers; a group that would be left with fewer than
-two covers is removed as well.
+**Deleting a cover** removes its entities and device. Elero groups keep their
+other covers; a group that would be left with fewer than two covers is removed
+as well.
 
-After every change in the *Configure* menu the transmitter is reloaded, so the
-change takes effect at once, without a restart of Home Assistant.
+After every change the transmitter is reloaded, so the change takes effect at
+once, without a restart of Home Assistant.
 
 ### 3. Elero groups (experimental)
 
 *Add Elero group* combines two or more covers of the same transmitter into one
 entity that sends **one** radio telegram to all its channels, so they would move at
 exactly the same time. It asks for a name, the covers (at least two) and the
-supported functions. *Change Elero group* and *Remove Elero groups* are in the
-same menu.
+supported functions. Change a group with the ⚙ on its device page and delete it
+on the Elero page (⋮ → *Delete*).
 
 The state of a group is taken from its covers: it is opening or closing if any
 cover is, closed if all covers are, and its position is the average position of
@@ -199,7 +200,7 @@ is the type of its covers if they all have the same one.
 
 ### 4. Polling interval
 
-*Configure → Polling interval* sets how often the state of every receiver is
+*Configure* on the transmitter entry sets how often the state of every receiver is
 asked for: **60 seconds** by default, from 15 seconds to 1 hour (3600 seconds).
 
 Why polling is needed: Elero receivers never report a change on their own. The
@@ -264,8 +265,8 @@ number on the other ports.
 ### 8. Remove the integration or a device
 
 Deleting the transmitter entry removes all its covers, groups and sensors.
-A single cover, group or light is removed with *Configure → Remove covers /
-Remove Elero groups / Remove lights*. Devices that are no longer configured (e.g. left over after a change) can
+A single cover, group or light is removed on the Elero page with ⋮ → *Delete*
+next to it. Devices that are no longer configured (e.g. left over after a change) can
 be deleted on their device page with *Delete*.
 
 ## Devices and entities
@@ -281,8 +282,9 @@ A cover device has two entities:
 | *Elero state* sensor           | `sensor.living_room_elero_state`| the raw state of the receiver  |
 
 Home Assistant shows them as *Living room* and *Living room Elero state*. Rename a
-cover or group device, or give it an area, on its device page; the name in
-*Configure → Change cover* is the one the device gets when it is created.
+cover or group device, or give it an area, on its device page; the name set with
+*Change cover* (⚙ on the device page) is the one the device gets when it is
+created.
 
 Unique IDs are `<serial number>_<channel>` for covers (the same as in version 3.x),
 `<serial number>_group_<group id>` for groups,
@@ -309,7 +311,7 @@ The supported functions map to Elero commands like this:
 | Open tilt          | `cover.open_cover_tilt`    | intermediate position                             |
 | Close tilt         | `cover.close_cover_tilt`   | ventilation / tilting position                    |
 | Stop tilt          | `cover.stop_cover_tilt`    | stop                                              |
-| Set tilt position  | `cover.set_cover_tilt_position` | 0–50: ventilation, 51–100: intermediate      |
+| Set tilt position  | `cover.set_cover_tilt_position` | the closer of ventilation and intermediate position, see below |
 
 **Position slider** (*Set position*): the slider moves the cover to the closest
 of its four Elero positions: 0 (down), the ventilation position, the intermediate
@@ -326,6 +328,12 @@ With the default ventilation (25 %) and intermediate (75 %) positions:
 With the ventilation position set to 90 % and the intermediate position to 40 %
 (*Change cover*), it is 0–20 down, 21–65 intermediate, 66–95 ventilation and
 96–100 up.
+
+**Tilt slider** (*Set tilt position*): calls up the closer of the ventilation and
+intermediate position of the cover, the lower one when exactly halfway. With the
+defaults (25 % and 75 %) that is 0–50 ventilation and 51–100 intermediate; with
+ventilation 90 % and intermediate 40 % it is 0–65 intermediate and 66–100
+ventilation.
 
 So to call up the ventilation position from an automation, use
 `cover.close_cover_tilt` or `cover.set_cover_position` with the ventilation
@@ -350,8 +358,8 @@ data:
 
 - *direction*: `up` or `down`.
 - *duration* (optional, 0–10000 ms): the time between UP/DOWN and STOP. Without
-  it, the *Tilt step time* of the cover is used (*Configure → Change cover*,
-  default 20 ms).
+  it, the *Tilt step time* of the cover is used (⚙ on the device page →
+  *Change cover*, default 20 ms).
 
 The STOP is sent once the stick has confirmed UP or DOWN, plus the duration, and
 it goes before any status query waiting for the serial line. The radio round
@@ -382,17 +390,16 @@ positions:
 | -------------------------------------------- | ----------- | -------- | ---- |
 | Top end position                             | open        | 100      | 50   |
 | Bottom end position                          | closed      | 0        | 50   |
-| Intermediate position                        | open        | 75*      | 75   |
-| Ventilation / tilt position                  | open        | 25*      | 25   |
-| Top end position, tilted                     | open        | 25*      | 25   |
-| Bottom end position, intermediate            | closed      | 75*      | 75   |
+| Intermediate position                        | open        | 75*      | 75*  |
+| Ventilation / tilt position                  | open        | 25*      | 25*  |
+| Top end position, tilted                     | open        | 25*      | 25*  |
+| Bottom end position, intermediate            | closed      | 75*      | 75*  |
 | Moving up / down                             | opening / closing | 50 | 50   |
 | Stopped in between                           | open        | 50       | 50   |
 | Blocked, overheated, timeout, no information | unknown     | unknown  | unknown |
 
 \* The ventilation (25) and intermediate (75) positions are the defaults; each
-cover shows its own values if set with *Change cover*. The tilt position always
-uses 25 and 75.
+cover shows its own values if set with *Change cover*, as position and as tilt.
 
 The cover also has the attributes `channels` (its channel, a list for groups)
 and `elero_state` (the raw Elero state).
@@ -490,7 +497,7 @@ What the integration does:
 
 To fix it, teach the receiver to the channel again (see the *Centero Operation
 instruction* on [Elero's downloads page](https://www.elero.com/en/downloads-service/downloads/)),
-or remove the cover or light under *Configure* if you no longer use it. Nothing
+or delete the cover or light on the Elero page if you no longer use it. Nothing
 needs to be set up for this check.
 
 ### Repair notices
@@ -523,12 +530,12 @@ light. Such a receiver can be added as a Home Assistant **light** entity.
 
 1. Teach the receiver into a channel of the stick, like a cover (see the
    *Centero Operation instruction*).
-2. *Settings → Devices & services → Elero → Configure → Add light*.
+2. *Settings → Devices & services → Elero → Add light*.
 3. Enter a **name**, pick the **channel** (only taught channels without a cover
    or light are offered) and switch on **Dimmable** if the receiver is a dimmer.
 
-*Change light* changes the name and *Dimmable* (the channel stays), *Remove
-lights* removes lights. The channels of covers and lights never overlap: a
+*Change light* (⚙ on the device page of the light) changes the name and
+*Dimmable* (the channel stays); delete a light on the Elero page. The channels of covers and lights never overlap: a
 channel used by a light is not offered for a cover and the other way round.
 
 Each light is a device of its own (model *Elero light* or *Elero dimmer*),
@@ -612,6 +619,12 @@ Changes compared to version 3.x:
 Pre-release builds of 4.0.0 stored covers and groups as config subentries with a
 device per cover. They are migrated automatically: covers and groups move to the
 options, and the name and area given to a cover device are kept.
+
+Version 4.9.0 stores every cover, group and light as a config subentry again,
+so its device page has a ⚙ for its settings. Entries of earlier 4.x versions are
+migrated automatically on the first start: devices and entities move to their
+subentry, entity IDs, names, areas and all cover settings are kept, and only the
+polling interval stays under *Configure*.
 
 Version 4.0.0 put all covers and groups on the transmitter device, so their names
 started with *Elero*. From 4.1.0 on every cover and group has its own device again.
@@ -716,7 +729,7 @@ discuss it. Keep a pull request to one topic, and squash "fix typo" style commit
 
 ## Translations
 
-The texts of the setup screens, the *Configure* menu, the repair notices and the
+The texts of the setup screens, the cover, group and light forms, the *Configure* form, the repair notices and the
 *Elero state* sensor are translated. Shipped languages: English, German, French
 and Hungarian. Home Assistant picks the language of
 the user's profile; strings that are missing in a translation are shown in English.
