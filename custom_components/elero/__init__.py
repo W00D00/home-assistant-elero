@@ -323,7 +323,7 @@ async def _async_collect_yaml_imports(
 def _async_get_or_create_hub(
     hass: HomeAssistant, entry: EleroConfigEntry
 ) -> dr.DeviceEntry:
-    """Return the transmitter device all covers and groups belong to."""
+    """Return the transmitter device the covers, groups and lights connect via."""
     return dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, entry.data[CONF_TRANSMITTER_SERIAL_NUMBER])},

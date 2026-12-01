@@ -15,7 +15,7 @@ rolling doors.
 - Fast state updates while a cover moves, adjustable polling interval
 - Several sticks, so more than 15 channels
 - Automatic import of an existing YAML configuration from version 3.x
-- English, German and French texts; more languages are easy to add ([Translations](#translations))
+- English, German, French and Hungarian texts; more languages are easy to add ([Translations](#translations))
 
 ---
 
@@ -687,7 +687,7 @@ discuss it. Keep a pull request to one topic, and squash "fix typo" style commit
 
 The texts of the setup screens, the *Configure* menu, the repair notices and the
 *Elero state* sensor are translated. Shipped languages: English, German, French
-and partly Hungarian (only the state sensor). Home Assistant picks the language of
+and Hungarian. Home Assistant picks the language of
 the user's profile; strings that are missing in a translation are shown in English.
 
 To add or complete a language:
