@@ -155,6 +155,14 @@ services → Elero → ⚙ Configure*). The menu shows:
   "stopped in an undefined position" instead of "ventilation position" after the
   ventilation command; Home Assistant then shows 50 %, as the receiver gives no
   hint where it is.
+
+  How to find the value: call up the position (double press on the remote, or
+  the ventilation / intermediate command in Home Assistant) and estimate where
+  the cover stands between bottom (0 %) and top (100 %). Example: a 150 cm blind
+  lifted by about 15 cm is at 10 %; a blind that only opens its slats at the
+  bottom is at a few percent (e.g. 5 %). If you reprogram the position in the
+  motor with the remote later, change the value here as well, as Home Assistant
+  cannot read it from the motor. Leave the defaults if you do not need it.
 - *Tilt step time* (default 20 ms): the default length of the
   [tilt step](#tilt-step-turning-the-slats-a-little) of this cover.
 
