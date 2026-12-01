@@ -2,6 +2,7 @@
 
 Notable changes of each version. Newer versions are on top.
 
+* 4.6.0 - December 1, 2026 - Experimental lights: Elero switching and dimming receivers can be added as light entities (*Configure* → *Add light*), turn on = UP + button released, turn off = STOP, dimming effects for dimmers; covers are unchanged (based on the light branch of [matrixx567](https://github.com/matrixx567)'s fork, not yet tested with real hardware)
 * 4.5.0 - December 1, 2026 - Commands go before status queries on the serial line (stop first, then other commands, then queries), a query waiting for the same cover is not sent twice, and a command can go between the retries of a query (idea from the command queue of [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async) by [Mark Oberholzer](https://github.com/markoberholzer-es))
 * 4.4.1 - December 1, 2026 - The README describes every feature in detail (setup, *Configure* menu, polling, fast polling, cover and sensor states, repair notices) and how to add a translation; no code changes
 * 4.4.0 - December 1, 2026 - French translation (based on the one in [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async) by [Mark Oberholzer](https://github.com/markoberholzer-es), completed for all current texts); a test keeps the translations in line with the English texts

@@ -30,8 +30,10 @@ from .const import (
     CONF_CONNECTION,
     CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_GROUPS,
+    CONF_LIGHTS,
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
@@ -54,6 +56,8 @@ from .const import (
     TRANSMITTER_MODEL,
     cover_unique_id,
     group_unique_id,
+    light_model,
+    light_unique_id,
     receiver_device_info,
 )
 from .transmitter import (
@@ -63,11 +67,11 @@ from .transmitter import (
     discover_sticks,
 )
 
-__version__ = "4.2.0"
+__version__ = "4.6.0"
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.COVER, Platform.SENSOR]
+PLATFORMS = [Platform.COVER, Platform.LIGHT, Platform.SENSOR]
 
 ELERO_TRANSMITTER_SCHEMA = vol.Schema(
     {
@@ -465,6 +469,15 @@ def _configured_receivers(entry: EleroConfigEntry) -> dict[str, tuple[str, str]]
                 "Elero group",
             )
             for group in entry.options.get(CONF_GROUPS, [])
+        }
+    )
+    receivers.update(
+        {
+            light_unique_id(serial_number, light[CONF_CHANNEL]): (
+                light[CONF_NAME],
+                light_model(light.get(CONF_DIMMABLE, False)),
+            )
+            for light in entry.options.get(CONF_LIGHTS, [])
         }
     )
     return receivers

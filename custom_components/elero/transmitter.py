@@ -60,6 +60,10 @@ PAYLOAD_INTERMEDIATE_POS = 0x44
 PAYLOAD_STOP = 0x10
 PAYLOAD_UP = 0x20
 PAYLOAD_VENTILATION_POS_TILTING = 0x24
+# "Button released": sent by the light platform right after UP or DOWN, so a
+# switching or dimming receiver sees a short button press (like a remote).
+# Covers never send it. Idea and protocol detail: matrixx567 (light branch).
+PAYLOAD_BUTTON_RELEASED = 0x00
 
 PAYLOAD_TEXT = {
     PAYLOAD_DOWN: "Down",
@@ -67,6 +71,7 @@ PAYLOAD_TEXT = {
     PAYLOAD_STOP: "Stop",
     PAYLOAD_UP: "Up",
     PAYLOAD_VENTILATION_POS_TILTING: "Tilt/ventilation",
+    PAYLOAD_BUTTON_RELEASED: "Button released",
 }
 
 # Status values of the receivers.
@@ -472,6 +477,28 @@ class EleroTransmitter:
     def ventilation_tilting(self, channel: int) -> None:
         """Move the cover into the ventilation/tilting position."""
         self.send([channel], PAYLOAD_VENTILATION_POS_TILTING)
+
+    def button_released(self, channel: int) -> None:
+        """Release the button after UP or DOWN (used by lights only).
+
+        A missing confirmation is not an error and the command is not
+        repeated: the receiver state comes from the answer to UP or DOWN.
+        """
+        upper, lower = channels_to_bytes([channel])
+        self._process_command(
+            PAYLOAD_TEXT[PAYLOAD_BUTTON_RELEASED],
+            [
+                BYTE_HEADER,
+                BYTE_LENGTH_5,
+                COMMAND_SEND,
+                upper,
+                lower,
+                PAYLOAD_BUTTON_RELEASED,
+            ],
+            (channel,),
+            RESPONSE_LENGTH_SEND,
+            require_response=False,
+        )
 
     # Internals ----------------------------------------------------------
 

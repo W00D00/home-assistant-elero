@@ -41,6 +41,8 @@ CONF_GROUPS = "groups"
 CONF_GROUP_ID = "id"
 CONF_YAML_IMPORTED = "yaml_imported"
 CONF_SCAN_INTERVAL = "scan_interval"
+CONF_LIGHTS = "lights"
+CONF_DIMMABLE = "dimmable"
 
 # Seconds between two state polls of all receivers of a transmitter. Every
 # poll is a radio telegram to the receiver and its answer; the Elero radio is
@@ -96,6 +98,16 @@ def signal_elero_state(serial_number: str, channel: int) -> str:
 def cover_unique_id(serial_number: str, channel: int) -> str:
     """Return the unique ID of a cover (the same as in version 3.x)."""
     return f"{serial_number}_{channel}"
+
+
+def light_unique_id(serial_number: str, channel: int) -> str:
+    """Return the unique ID of a light (switching or dimming receiver)."""
+    return f"{serial_number}_light_{channel}"
+
+
+def light_model(dimmable: bool) -> str:
+    """Return the device model of a light."""
+    return "Elero dimmer" if dimmable else "Elero light"
 
 
 def group_unique_id(serial_number: str, group_id: str) -> str:

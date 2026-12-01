@@ -39,8 +39,10 @@ from .const import (
     CONF_CONNECTION,
     CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_GROUPS,
+    CONF_LIGHTS,
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_SCAN_INTERVAL,
@@ -107,18 +109,30 @@ def group_option(
     }
 
 
+def light_option(name: str, channel: int, dimmable: bool = False) -> dict[str, Any]:
+    """Build the stored options of a light."""
+    return {CONF_CHANNEL: channel, CONF_NAME: name, CONF_DIMMABLE: dimmable}
+
+
 def entry_options(
     covers: list[dict[str, Any]],
     groups: list[dict[str, Any]] | None = None,
     scan_interval: int | None = None,
+    lights: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Build the options of a config entry, covers sorted by channel."""
+    """Build the options of a config entry, covers and lights sorted by channel.
+
+    The lights key is only stored if there are lights, so the options of
+    transmitters without lights stay the same as before.
+    """
     options: dict[str, Any] = {
         CONF_COVERS: sorted(covers, key=lambda cover: cover[CONF_CHANNEL]),
         CONF_GROUPS: list(groups or []),
     }
     if scan_interval is not None:
         options[CONF_SCAN_INTERVAL] = scan_interval
+    if lights:
+        options[CONF_LIGHTS] = sorted(lights, key=lambda light: light[CONF_CHANNEL])
     return options
 
 
@@ -562,6 +576,7 @@ class EleroOptionsFlow(OptionsFlow):
         """Initialize the flow."""
         self._covers: list[dict[str, Any]] = []
         self._groups: list[dict[str, Any]] = []
+        self._lights: list[dict[str, Any]] = []
         self._selected: Any = None
 
     async def async_step_init(
@@ -571,6 +586,7 @@ class EleroOptionsFlow(OptionsFlow):
         options = self.config_entry.options
         self._covers = [dict(cover) for cover in options.get(CONF_COVERS, [])]
         self._groups = [dict(group) for group in options.get(CONF_GROUPS, [])]
+        self._lights = [dict(light) for light in options.get(CONF_LIGHTS, [])]
         menu = ["add_cover"]
         if self._covers:
             menu += ["edit_cover", "remove_covers"]
@@ -578,6 +594,9 @@ class EleroOptionsFlow(OptionsFlow):
             menu.append("add_group")
         if self._groups:
             menu += ["edit_group", "remove_groups"]
+        menu.append("add_light")
+        if self._lights:
+            menu += ["edit_light", "remove_lights"]
         menu.append("polling")
         return self.async_show_menu(step_id="init", menu_options=menu)
 
@@ -586,7 +605,7 @@ class EleroOptionsFlow(OptionsFlow):
         if scan_interval is None:
             scan_interval = self.config_entry.options.get(CONF_SCAN_INTERVAL)
         return self.async_create_entry(
-            data=entry_options(self._covers, self._groups, scan_interval)
+            data=entry_options(self._covers, self._groups, scan_interval, self._lights)
         )
 
     async def async_step_polling(
@@ -628,11 +647,21 @@ class EleroOptionsFlow(OptionsFlow):
             for group in self._groups
         ]
 
+    def _free_channels(self) -> list[int]:
+        """Return the taught channels without a cover or light."""
+        configured = {cover[CONF_CHANNEL] for cover in self._covers} | {
+            light[CONF_CHANNEL] for light in self._lights
+        }
+        learned: set[int] = set()
+        if self.config_entry.state is ConfigEntryState.LOADED:
+            learned = self.config_entry.runtime_data.transmitter.learned_channels
+        candidates = sorted(learned) or list(range(MIN_CHANNEL, MAX_CHANNEL + 1))
+        return [ch for ch in candidates if ch not in configured]
+
     async def async_step_add_cover(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Add a cover on a free channel."""
-        configured = {cover[CONF_CHANNEL] for cover in self._covers}
         if user_input is not None:
             self._covers.append(
                 cover_option(
@@ -644,11 +673,7 @@ class EleroOptionsFlow(OptionsFlow):
             )
             return self._save()
 
-        learned: set[int] = set()
-        if self.config_entry.state is ConfigEntryState.LOADED:
-            learned = self.config_entry.runtime_data.transmitter.learned_channels
-        candidates = sorted(learned) or list(range(MIN_CHANNEL, MAX_CHANNEL + 1))
-        free = [ch for ch in candidates if ch not in configured]
+        free = self._free_channels()
         if not free:
             return self.async_abort(reason="no_free_channels")
 
@@ -854,6 +879,120 @@ class EleroOptionsFlow(OptionsFlow):
                     vol.Required(CONF_GROUPS, default=[]): SelectSelector(
                         SelectSelectorConfig(
                             options=self._group_choices(),
+                            multiple=True,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
+        )
+
+    # Lights ---------------------------------------------------------------
+
+    def _light_choices(self) -> list[SelectOptionDict]:
+        return [
+            SelectOptionDict(
+                value=str(light[CONF_CHANNEL]),
+                label=f"{light[CONF_CHANNEL]}: {light[CONF_NAME]}",
+            )
+            for light in sorted(self._lights, key=lambda li: li[CONF_CHANNEL])
+        ]
+
+    async def async_step_add_light(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a light (switching or dimming receiver) on a free channel."""
+        if user_input is not None:
+            self._lights.append(
+                light_option(
+                    user_input[CONF_NAME],
+                    int(user_input[CONF_CHANNEL]),
+                    user_input[CONF_DIMMABLE],
+                )
+            )
+            return self._save()
+
+        free = self._free_channels()
+        if not free:
+            return self.async_abort(reason="no_free_channels")
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME): TextSelector(),
+                vol.Required(CONF_CHANNEL, default=str(free[0])): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[str(ch) for ch in free],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(CONF_DIMMABLE, default=False): BooleanSelector(),
+            }
+        )
+        return self.async_show_form(step_id="add_light", data_schema=schema)
+
+    async def async_step_edit_light(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the light to change."""
+        if user_input is not None:
+            self._selected = int(user_input[CONF_CHANNEL])
+            return await self.async_step_light_details()
+        return self.async_show_form(
+            step_id="edit_light",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CHANNEL): SelectSelector(
+                        SelectSelectorConfig(
+                            options=self._light_choices(),
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_light_details(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change name and dimming of a light (the channel is fixed)."""
+        light = next(li for li in self._lights if li[CONF_CHANNEL] == self._selected)
+        if user_input is not None:
+            light.update(
+                {
+                    CONF_NAME: user_input[CONF_NAME],
+                    CONF_DIMMABLE: user_input[CONF_DIMMABLE],
+                }
+            )
+            return self._save()
+        return self.async_show_form(
+            step_id="light_details",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_NAME, default=light[CONF_NAME]): TextSelector(),
+                    vol.Required(
+                        CONF_DIMMABLE, default=light.get(CONF_DIMMABLE, False)
+                    ): BooleanSelector(),
+                }
+            ),
+            description_placeholders={CONF_CHANNEL: str(light[CONF_CHANNEL])},
+        )
+
+    async def async_step_remove_lights(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove lights."""
+        if user_input is not None:
+            removed = {int(ch) for ch in user_input[CONF_LIGHTS]}
+            self._lights = [
+                li for li in self._lights if li[CONF_CHANNEL] not in removed
+            ]
+            return self._save()
+        return self.async_show_form(
+            step_id="remove_lights",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_LIGHTS, default=[]): SelectSelector(
+                        SelectSelectorConfig(
+                            options=self._light_choices(),
                             multiple=True,
                             mode=SelectSelectorMode.LIST,
                         )
