@@ -81,7 +81,7 @@ from .transmitter import (
     discover_sticks,
 )
 
-__version__ = "4.13.0"
+__version__ = "4.14.0"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -406,6 +406,11 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> b
         options = dict(entry.options)
         options.pop(CONF_SCAN_INTERVAL, None)
         hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    if entry.minor_version < 3:
+        # 4.14.0: the move of 4.0.0 entities to their own device ran at every
+        # start until now; it runs once here.
+        _async_move_to_cover_devices(hass, entry)
+        hass.config_entries.async_update_entry(entry, minor_version=3)
     return True
 
 
@@ -622,9 +627,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
     except EleroError as err:
         raise ConfigEntryNotReady(str(err)) from err
 
-    hub = _async_get_or_create_hub(hass, entry)
+    _async_get_or_create_hub(hass, entry)
     _async_remove_stale_entities(hass, entry)
-    _async_move_to_cover_devices(hass, entry, hub)
+    _async_move_to_cover_devices(hass, entry, yaml_only=True)
     coordinator = EleroCoordinator(
         hass, entry, transmitter, list(_configured_channels(entry))
     )
@@ -842,43 +847,64 @@ def _async_remove_stale_entities(hass: HomeAssistant, entry: EleroConfigEntry) -
             device_registry.async_remove_device(device.id)
 
 
-def _async_move_to_cover_devices(
+def _async_create_receiver_devices(
     hass: HomeAssistant, entry: EleroConfigEntry, hub: dr.DeviceEntry
 ) -> None:
-    """Create the devices of covers and groups, connected via the transmitter.
-
-    In 4.0.0 all entities belonged to the transmitter device, so Home
-    Assistant showed "Elero" before every name. Now each cover and group has
-    its own device. A name or area the user gave such an entity moves to the
-    new device, so the entity shows the device name and every entity of the
-    cover is in that area.
-    """
+    """Create the devices of covers and groups, connected via the transmitter."""
     device_registry = dr.async_get(hass)
-    entity_registry = er.async_get(hass)
     for unique_id, (name, model, subentry_id) in _configured_receivers(entry).items():
         device = device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             config_subentry_id=subentry_id,
             **receiver_device_info(unique_id, name, model),
         )
-        device_changes: dict[str, Any] = {}
         if device.via_device_id != hub.id:
-            device_changes["via_device_id"] = hub.id
+            device_registry.async_update_device(device.id, via_device_id=hub.id)
+
+
+@callback
+def _async_move_to_cover_devices(
+    hass: HomeAssistant, entry: EleroConfigEntry, *, yaml_only: bool = False
+) -> None:
+    """Move the cover entities of 4.0.0 from the transmitter to their own device.
+
+    The config entry migration moves every such entity once. At setup only
+    the YAML entities of 3.x taken over by an imported entry are moved
+    (yaml_only): they belong to no config entry yet.
+
+    In 4.0.0 all entities belonged to the transmitter device, so Home
+    Assistant showed "Elero" before every name. Since 4.1.0 each cover and
+    group has its own device. A name or area the user gave such an entity
+    moves to the new device, so the entity shows the device name and every
+    entity of the cover is in that area.
+    """
+    hub = _async_get_or_create_hub(hass, entry)
+    _async_create_receiver_devices(hass, entry, hub)
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    for unique_id, (name, _model, _subentry_id) in _configured_receivers(entry).items():
         entity_id = entity_registry.async_get_entity_id(COVER_DOMAIN, DOMAIN, unique_id)
         entity = entity_registry.async_get(entity_id) if entity_id else None
-        if entity is not None and entity.device_id in (None, hub.id):
-            entity_changes: dict[str, Any] = {"device_id": device.id}
-            if entity.name is not None:
-                if entity.name != name:
-                    device_changes["name_by_user"] = entity.name
-                entity_changes["name"] = None
-            if entity.area_id is not None:
-                device_changes["area_id"] = entity.area_id
-                entity_changes["area_id"] = None
-            entity_registry.async_update_entity(entity.entity_id, **entity_changes)
-            _LOGGER.debug("Moved Elero entity %s to its own device", entity.entity_id)
+        if entity is None or entity.device_id not in (None, hub.id):
+            continue
+        if yaml_only and entity.config_entry_id is not None:
+            continue
+        device = _async_get_entry_device(device_registry, entry.entry_id, unique_id)
+        if device is None:
+            continue
+        device_changes: dict[str, Any] = {}
+        entity_changes: dict[str, Any] = {"device_id": device.id}
+        if entity.name is not None:
+            if entity.name != name:
+                device_changes["name_by_user"] = entity.name
+            entity_changes["name"] = None
+        if entity.area_id is not None:
+            device_changes["area_id"] = entity.area_id
+            entity_changes["area_id"] = None
+        entity_registry.async_update_entity(entity.entity_id, **entity_changes)
         if device_changes:
             device_registry.async_update_device(device.id, **device_changes)
+        _LOGGER.debug("Moved Elero entity %s to its own device", entity.entity_id)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: EleroConfigEntry) -> None:

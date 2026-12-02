@@ -270,7 +270,7 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for an Elero transmitter."""
 
     VERSION = 3
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     def __init__(self) -> None:
         """Initialize the flow."""
