@@ -59,17 +59,6 @@
       "reconfigure_successful": "A kapcsolat módosítva."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Lekérdezési időköz",
-        "description": "Milyen gyakran kérdezzük le minden vevő állapotát. Minden lekérdezés egy rádiótávirat; a mozgó vevőket amúgy is 2 másodpercenként lekérdezzük, így a hosszabb időköz csak a távirányítóval végzett változások megjelenését késlelteti.",
-        "data": {
-          "scan_interval": "Lekérdezési időköz"
-        }
-      }
-    }
-  },
   "config_subentries": {
     "cover": {
       "entry_type": "Redőny",
@@ -289,6 +278,14 @@
           "description": "Ezredmásodpercek a FEL/LE és a STOP között. Ha nincs megadva, a redőny lamella léptetési ideje érvényes."
         }
       }
+    }
+  },
+  "exceptions": {
+    "communication_error": {
+      "message": "Nem sikerült elküldeni a parancsot a(z) {transmitter} Elero adónak: {error}"
+    },
+    "cover_not_set_up": {
+      "message": "A(z) {channel}. csatornán lévő Elero árnyékoló nincs beállítva."
     }
   }
 }

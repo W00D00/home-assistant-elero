@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 from unittest.mock import patch
 
 import pytest
@@ -352,19 +353,33 @@ async def test_group_without_configured_members(hass: HomeAssistant) -> None:
 
 
 async def test_command_failure_raises(
-    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    stick: FakeStick,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     await _setup(hass, config_entry)
     stick.silent = True
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(HomeAssistantError) as exc_info:
         await hass.services.async_call(
             COVER_DOMAIN,
             SERVICE_OPEN_COVER,
             {ATTR_ENTITY_ID: LIVING_ROOM},
             blocking=True,
         )
+    assert exc_info.value.translation_domain == DOMAIN
+    assert exc_info.value.translation_key == "communication_error"
+    assert exc_info.value.translation_placeholders["transmitter"] == SERIAL_NUMBER
     await hass.async_block_till_done()
     assert hass.states.get(LIVING_ROOM).state == STATE_UNAVAILABLE
+
+    # Logged once when it becomes unavailable, not on every failed poll.
+    for _ in range(2):
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5))
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert caplog.text.count("channel 1 of transmitter") == 1
+    assert "is unavailable" in caplog.text
 
     # The next successful poll makes the cover available again.
     stick.silent = False
@@ -372,6 +387,7 @@ async def test_command_failure_raises(
     # The poll runs as a background task; wait for it like the other tests do.
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get(LIVING_ROOM).state == CoverState.OPEN
+    assert "channel 1 of transmitter 'A1B2C3D4' is available again" in caplog.text
 
 
 async def test_unconfirmed_group_command(

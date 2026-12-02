@@ -15,7 +15,6 @@ from homeassistant.config_entries import (
     ConfigSubentry,
     ConfigSubentryData,
     ConfigSubentryFlow,
-    OptionsFlow,
     SubentryFlowResult,
 )
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
@@ -50,7 +49,6 @@ from .const import (
     CONF_LIGHTS,
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
-    CONF_SCAN_INTERVAL,
     CONF_STOPBITS,
     CONF_SUBENTRY_ID,
     CONF_SUPPORTED_FEATURES,
@@ -65,7 +63,6 @@ from .const import (
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_INTERMEDIATE_POSITION,
     DEFAULT_PARITY,
-    DEFAULT_SCAN_INTERVAL,
     DEFAULT_STOPBITS,
     DEFAULT_SUPPORTED_FEATURES,
     DEFAULT_TILT_STEP,
@@ -74,11 +71,9 @@ from .const import (
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
     MAX_PROGRAMMED_POSITION,
-    MAX_SCAN_INTERVAL,
     MAX_TILT_STEP,
     MIN_CHANNEL,
     MIN_PROGRAMMED_POSITION,
-    MIN_SCAN_INTERVAL,
     MIN_TILT_STEP,
     SUBENTRY_COVER,
     SUBENTRY_GROUP,
@@ -155,7 +150,6 @@ def light_option(name: str, channel: int, dimmable: bool = False) -> dict[str, A
 def entry_options(
     covers: list[dict[str, Any]],
     groups: list[dict[str, Any]] | None = None,
-    scan_interval: int | None = None,
     lights: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build the options of a config entry, covers and lights sorted by channel.
@@ -167,8 +161,6 @@ def entry_options(
         CONF_COVERS: sorted(covers, key=lambda cover: cover[CONF_CHANNEL]),
         CONF_GROUPS: list(groups or []),
     }
-    if scan_interval is not None:
-        options[CONF_SCAN_INTERVAL] = scan_interval
     if lights:
         options[CONF_LIGHTS] = sorted(lights, key=lambda light: light[CONF_CHANNEL])
     return options
@@ -278,16 +270,11 @@ class EleroConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for an Elero transmitter."""
 
     VERSION = 3
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         """Initialize the flow."""
         self._discovered: dict[str, Any] = {}
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> EleroOptionsFlow:
-        """Return the flow to set the polling interval."""
-        return EleroOptionsFlow()
 
     @classmethod
     @callback
@@ -707,42 +694,6 @@ def _channel_selector(channels: list[int]) -> SelectSelector:
             options=[str(ch) for ch in channels], mode=SelectSelectorMode.DROPDOWN
         )
     )
-
-
-class EleroOptionsFlow(OptionsFlow):
-    """Set how often the receivers of a transmitter are polled.
-
-    Covers, groups and lights are subentries with flows of their own.
-    """
-
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Set the polling interval."""
-        if user_input is not None:
-            return self.async_create_entry(
-                data={
-                    **self.config_entry.options,
-                    CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
-                }
-            )
-        current = self.config_entry.options.get(
-            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-        )
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_SCAN_INTERVAL, default=current): NumberSelector(
-                    NumberSelectorConfig(
-                        min=MIN_SCAN_INTERVAL,
-                        max=MAX_SCAN_INTERVAL,
-                        step=1,
-                        unit_of_measurement="s",
-                        mode=NumberSelectorMode.BOX,
-                    )
-                ),
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)
 
 
 class CoverSubentryFlow(ConfigSubentryFlow):

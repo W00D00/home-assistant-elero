@@ -7,6 +7,33 @@
       "intermediate": {
         "default": "mdi:format-vertical-align-center"
       }
+    },
+    "sensor": {
+      "elero_state": {
+        "default": "mdi:information-outline",
+        "state": {
+          "top": "mdi:arrow-collapse-up",
+          "bottom": "mdi:arrow-collapse-down",
+          "intermediate": "mdi:format-vertical-align-center",
+          "ventilation": "mdi:weather-windy",
+          "top_tilt": "mdi:weather-windy",
+          "bottom_intermediate": "mdi:format-vertical-align-center",
+          "moving_up": "mdi:arrow-up",
+          "moving_down": "mdi:arrow-down",
+          "stopped": "mdi:pause",
+          "blocking": "mdi:alert-octagon",
+          "overheated": "mdi:thermometer-alert",
+          "timeout": "mdi:timer-alert-outline",
+          "switched_on": "mdi:toggle-switch",
+          "switched_off": "mdi:toggle-switch-off",
+          "no_information": "mdi:help-circle-outline"
+        }
+      }
+    }
+  },
+  "services": {
+    "tilt_step": {
+      "service": "mdi:arrow-up-down"
     }
   }
 }

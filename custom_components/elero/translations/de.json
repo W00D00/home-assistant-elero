@@ -59,17 +59,6 @@
       "reconfigure_successful": "Die Verbindung wurde geändert."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Abfrageintervall",
-        "description": "Wie oft der Zustand jedes Empfängers abgefragt wird. Jede Abfrage ist ein Funktelegramm; fahrende Empfänger werden ohnehin alle 2 Sekunden abgefragt, ein längeres Intervall verzögert nur Änderungen über eine Fernbedienung.",
-        "data": {
-          "scan_interval": "Abfrageintervall"
-        }
-      }
-    }
-  },
   "config_subentries": {
     "cover": {
       "entry_type": "Cover",
@@ -289,6 +278,14 @@
           "description": "Millisekunden zwischen AUF/AB und STOPP. Ohne Angabe gilt die Wendeschritt-Zeit des Behangs."
         }
       }
+    }
+  },
+  "exceptions": {
+    "communication_error": {
+      "message": "Der Befehl konnte nicht an den Elero-Sender {transmitter} gesendet werden: {error}"
+    },
+    "cover_not_set_up": {
+      "message": "Der Elero-Rollladen auf Kanal {channel} ist nicht eingerichtet."
     }
   }
 }

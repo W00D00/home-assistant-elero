@@ -369,22 +369,12 @@ async def test_supported_subentry_types(
     }
 
 
-async def test_options_flow_sets_polling_interval(
+async def test_no_options_flow(
     hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
+    """The polling interval is not configurable (appropriate-polling)."""
     await _setup(hass, config_entry)
-    covers = dict(config_entry.subentries)
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "init"
-    assert result["data_schema"]({})["scan_interval"] == 60
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"scan_interval": 120.0}
-    )
-    await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options == {"scan_interval": 120}
-    assert config_entry.subentries == covers
+    assert not config_entry.supports_options
 
 
 async def test_add_cover(

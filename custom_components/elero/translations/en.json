@@ -59,17 +59,6 @@
       "reconfigure_successful": "The connection was changed."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Polling interval",
-        "description": "How often the state of every receiver is asked for. Each poll is a radio telegram; moving receivers are polled every 2 seconds anyway, so a longer interval only delays changes made with a remote.",
-        "data": {
-          "scan_interval": "Polling interval"
-        }
-      }
-    }
-  },
   "config_subentries": {
     "cover": {
       "entry_type": "Cover",
@@ -289,6 +278,14 @@
           "description": "Milliseconds between UP/DOWN and STOP. Without it, the tilt step time of the cover is used."
         }
       }
+    }
+  },
+  "exceptions": {
+    "communication_error": {
+      "message": "Could not send the command to the Elero transmitter {transmitter}: {error}"
+    },
+    "cover_not_set_up": {
+      "message": "The Elero cover on channel {channel} is not set up."
     }
   }
 }

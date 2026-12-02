@@ -28,6 +28,7 @@ from .const import (
     CONF_CHANNEL,
     CONF_SUBENTRY_ID,
     DEFAULT_ELERO_DEVICE_CLASS,
+    DOMAIN,
     button_unique_id,
     cover_unique_id,
     entry_covers,
@@ -145,6 +146,8 @@ class EleroPositionButton(ButtonEntity):
         cover = self._runtime.covers.get(self.channel)
         if cover is None or cover.hass is None:
             raise HomeAssistantError(
-                f"The Elero cover on channel {self.channel} is not set up"
+                translation_domain=DOMAIN,
+                translation_key="cover_not_set_up",
+                translation_placeholders={"channel": str(self.channel)},
             )
         await self.entity_description.press_fn(cover)

@@ -20,6 +20,7 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
     issue_registry as ir,
+    service,
 )
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
@@ -39,6 +40,7 @@ from .const import (
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
+    CONF_SCAN_INTERVAL,
     CONF_STOPBITS,
     CONF_SUBENTRY_ID,
     CONF_SUPPORTED_FEATURES,
@@ -55,8 +57,10 @@ from .const import (
     DOMAIN,
     MANUFACTURER,
     POSITION_BUTTON_KEYS,
+    SERVICE_TILT_STEP,
     SUBENTRY_COVER,
     SUBENTRY_GROUP,
+    TILT_STEP_SCHEMA,
     TRANSMITTER_MODEL,
     button_unique_id,
     cover_unique_id,
@@ -76,7 +80,7 @@ from .transmitter import (
     discover_sticks,
 )
 
-__version__ = "4.10.0"
+__version__ = "4.11.0"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -178,7 +182,18 @@ def _connect(data: dict[str, Any]) -> EleroTransmitter:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Import a legacy YAML configuration into config entries."""
+    """Register the actions and import a legacy YAML configuration."""
+    # Registered here, not per entry, so the action exists (and gives a clear
+    # error) even while no transmitter is loaded.
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        SERVICE_TILT_STEP,
+        entity_domain=COVER_DOMAIN,
+        schema=TILT_STEP_SCHEMA,
+        func="async_tilt_step",
+    )
+
     imports, problems = await _async_collect_yaml_imports(hass, config)
     if not imports and not problems:
         return True
@@ -382,6 +397,12 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> b
         _async_migrate_v1(hass, entry)
     if entry.version == 2:
         _async_migrate_v2(hass, entry)
+    if entry.minor_version < 2:
+        # 4.11.0: the polling interval is no longer configurable (HA quality
+        # scale rule "appropriate-polling"); a stored value is dropped.
+        options = dict(entry.options)
+        options.pop(CONF_SCAN_INTERVAL, None)
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 
@@ -463,7 +484,11 @@ def _async_migrate_v2(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
     names and areas are kept.
     """
     # Deferred import: the config flow imports this package.
-    from .config_flow import cover_subentry, group_subentry, light_subentry  # noqa: PLC0415
+    from .config_flow import (  # noqa: PLC0415
+        cover_subentry,
+        group_subentry,
+        light_subentry,
+    )
 
     serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
     options = dict(entry.options)
@@ -847,7 +872,7 @@ def _async_move_to_cover_devices(
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
-    """Reload the entry when the options change."""
+    """Reload the entry when a cover, group or light (subentry) changes."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 

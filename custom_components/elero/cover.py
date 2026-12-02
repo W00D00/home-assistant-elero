@@ -34,10 +34,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import dispatcher_send
-from homeassistant.helpers.entity_platform import (
-    AddConfigEntryEntitiesCallback,
-    async_get_current_platform,
-)
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import slugify
 
@@ -48,7 +45,6 @@ from .const import (
     CONF_CHANNELS,
     CONF_GROUP_ID,
     CONF_INTERMEDIATE_POSITION,
-    CONF_SCAN_INTERVAL,
     CONF_SUBENTRY_ID,
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
@@ -56,14 +52,14 @@ from .const import (
     CONF_VENTILATION_POSITION,
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_INTERMEDIATE_POSITION,
-    DEFAULT_SCAN_INTERVAL,
     DEFAULT_TILT_STEP,
     DEFAULT_VENTILATION_POSITION,
+    DIRECTION_UP,
+    DOMAIN,
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
-    MAX_TILT_STEP,
     MIN_CHANNEL,
-    MIN_TILT_STEP,
+    SCAN_INTERVAL_SECONDS,
     SUPPORTED_FEATURES,
     cover_unique_id,
     entry_covers,
@@ -120,20 +116,6 @@ POSITION_TILT_VENTILATION = DEFAULT_VENTILATION_POSITION
 POSITION_UNDEFINED = 50
 POSITION_INTERMEDIATE = DEFAULT_INTERMEDIATE_POSITION
 POSITION_OPEN = 100
-
-# Entity service: a short UP or DOWN followed by STOP, e.g. to turn the
-# slats of a venetian blind a little, like a short press on the remote.
-SERVICE_TILT_STEP = "tilt_step"
-ATTR_DIRECTION = "direction"
-ATTR_DURATION = "duration"
-DIRECTION_UP = "up"
-DIRECTION_DOWN = "down"
-TILT_STEP_SCHEMA = {
-    vol.Required(ATTR_DIRECTION): vol.In([DIRECTION_UP, DIRECTION_DOWN]),
-    vol.Optional(ATTR_DURATION): vol.All(
-        vol.Coerce(int), vol.Range(min=MIN_TILT_STEP, max=MAX_TILT_STEP)
-    ),
-}
 
 # Elero state -> (closed, opening, closing, position, tilt position).
 # None as position means "unknown".
@@ -387,9 +369,6 @@ async def async_setup_entry(
             ],
             config_subentry_id=options[CONF_SUBENTRY_ID],
         )
-    async_get_current_platform().async_register_entity_service(
-        SERVICE_TILT_STEP, TILT_STEP_SCHEMA, "async_tilt_step"
-    )
     _async_start_polling(hass, entry, list(runtime.covers.values()))
 
 
@@ -402,9 +381,7 @@ def _async_start_polling(
     One timer per transmitter instead of one per cover, so the polls do not
     pile up on the one serial line and the radio traffic stays low.
     """
-    interval = timedelta(
-        seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-    )
+    interval = timedelta(seconds=SCAN_INTERVAL_SECONDS)
     running = False
 
     async def _async_poll(_now: datetime) -> None:
@@ -659,11 +636,9 @@ class EleroCover(_EleroCommands):
                 return
             self._transmitter.info(self.channel)
         except EleroError as err:
-            if self._reachable:
-                _LOGGER.warning("%s", err)
-            self._reachable = False
+            self.mark_unreachable(err)
         else:
-            self._reachable = True
+            self._set_reachable()
         self._notify_state()
 
     def _notify_state(self) -> None:
@@ -689,18 +664,45 @@ class EleroCover(_EleroCommands):
         try:
             self._transmitter.send([self.channel], payload)
         except EleroError as err:
-            self.mark_unreachable()
+            self.mark_unreachable(err)
             self.schedule_update_ha_state()
             self._notify_state()
-            raise HomeAssistantError(str(err)) from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={
+                    "transmitter": self._transmitter.serial_number,
+                    "error": str(err),
+                },
+            ) from err
         # The answer to a command may still show the old state, so the
         # receiver is polled shortly after every command with a fresh fast
         # poll budget, and as long as it reports moving.
         self.request_fast_poll(moving=True, restart=True)
 
-    def mark_unreachable(self) -> None:
-        """Mark the receiver as not answering until the next successful poll."""
+    def mark_unreachable(self, err: Exception) -> None:
+        """Mark the receiver as not answering until the next successful poll.
+
+        Logged once when it becomes unavailable, not on every failed poll.
+        """
+        if self._reachable:
+            _LOGGER.info(
+                "Elero receiver on channel %s of transmitter '%s' is unavailable: %s",
+                self.channel,
+                self._transmitter.serial_number,
+                err,
+            )
         self._reachable = False
+
+    def _set_reachable(self) -> None:
+        """Mark the receiver as answering; logged once when it is back."""
+        if not self._reachable:
+            _LOGGER.info(
+                "Elero receiver on channel %s of transmitter '%s' is available again",
+                self.channel,
+                self._transmitter.serial_number,
+            )
+        self._reachable = True
 
     def apply_command_state(self, payload: int) -> None:
         """Set the optimistic state after a command."""
@@ -850,8 +852,15 @@ class EleroGroupCover(_EleroCommands):
             self._transmitter.send(self.channels, payload)
         except EleroError as err:
             for member in self._members:
-                member.mark_unreachable()
-            raise HomeAssistantError(str(err)) from err
+                member.mark_unreachable(err)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={
+                    "transmitter": self._transmitter.serial_number,
+                    "error": str(err),
+                },
+            ) from err
         else:
             # Real sticks do not confirm group telegrams, so the members
             # poll until they report their end position.

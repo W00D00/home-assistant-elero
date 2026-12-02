@@ -59,17 +59,6 @@
       "reconfigure_successful": "La connexion a été modifiée."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Intervalle d'interrogation",
-        "description": "Fréquence à laquelle l'état de chaque récepteur est demandé. Chaque interrogation est un télégramme radio ; les récepteurs en mouvement sont de toute façon interrogés toutes les 2 secondes, un intervalle plus long ne fait donc que retarder l'affichage des changements effectués avec une télécommande.",
-        "data": {
-          "scan_interval": "Intervalle d'interrogation"
-        }
-      }
-    }
-  },
   "config_subentries": {
     "cover": {
       "entry_type": "Volet",
@@ -289,6 +278,14 @@
           "description": "Millisecondes entre MONTÉE/DESCENTE et STOP. Sans valeur, la durée du pas d’inclinaison du volet est utilisée."
         }
       }
+    }
+  },
+  "exceptions": {
+    "communication_error": {
+      "message": "Impossible d'envoyer la commande à l'émetteur Elero {transmitter} : {error}"
+    },
+    "cover_not_set_up": {
+      "message": "Le volet Elero du canal {channel} n'est pas configuré."
     }
   }
 }

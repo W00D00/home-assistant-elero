@@ -38,9 +38,9 @@ from .const import (
     ATTR_ELERO_STATE,
     CONF_CHANNEL,
     CONF_DIMMABLE,
-    CONF_SCAN_INTERVAL,
     CONF_SUBENTRY_ID,
-    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    SCAN_INTERVAL_SECONDS,
     entry_lights,
     light_model,
     light_unique_id,
@@ -122,9 +122,7 @@ def _async_start_polling(
     hass: HomeAssistant, entry: EleroConfigEntry, lights: list[EleroLight]
 ) -> None:
     """Poll the lights of the transmitter one after another, in one cycle."""
-    interval = timedelta(
-        seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-    )
+    interval = timedelta(seconds=SCAN_INTERVAL_SECONDS)
     running = False
 
     async def _async_poll(_now: datetime) -> None:
@@ -211,11 +209,30 @@ class EleroLight(LightEntity):
         try:
             self._transmitter.info(self.channel)
         except EleroError as err:
-            if self._reachable:
-                _LOGGER.warning("%s", err)
-            self._reachable = False
+            self._set_unreachable(err)
         else:
-            self._reachable = True
+            self._set_reachable()
+
+    def _set_unreachable(self, err: Exception) -> None:
+        """Mark the receiver as not answering; logged once."""
+        if self._reachable:
+            _LOGGER.info(
+                "Elero light on channel %s of transmitter '%s' is unavailable: %s",
+                self.channel,
+                self._transmitter.serial_number,
+                err,
+            )
+        self._reachable = False
+
+    def _set_reachable(self) -> None:
+        """Mark the receiver as answering; logged once when it is back."""
+        if not self._reachable:
+            _LOGGER.info(
+                "Elero light on channel %s of transmitter '%s' is available again",
+                self.channel,
+                self._transmitter.serial_number,
+            )
+        self._reachable = True
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Switch the light on, or run a dimming effect."""
@@ -244,9 +261,16 @@ class EleroLight(LightEntity):
             if payload in PRESSED_PAYLOADS:
                 self._transmitter.button_released(self.channel)
         except EleroError as err:
-            self._reachable = False
-            raise HomeAssistantError(str(err)) from err
-        self._reachable = True
+            self._set_unreachable(err)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={
+                    "transmitter": self._transmitter.serial_number,
+                    "error": str(err),
+                },
+            ) from err
+        self._set_reachable()
 
     def response_handler(self, response: dict[str, Any]) -> None:
         """Handle a response of the receiver (called from the executor)."""

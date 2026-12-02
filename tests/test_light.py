@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -217,21 +218,28 @@ async def test_non_light_state_keeps_unknown(
 
 
 async def test_command_failure_raises(
-    hass: HomeAssistant, light_entry: MockConfigEntry, stick: FakeStick
+    hass: HomeAssistant,
+    light_entry: MockConfigEntry,
+    stick: FakeStick,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     await _setup(hass, light_entry)
     stick.silent = True
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(HomeAssistantError) as exc_info:
         await hass.services.async_call(
             LIGHT_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: LAMP}, blocking=True
         )
+    assert exc_info.value.translation_key == "communication_error"
     await hass.async_block_till_done()
     assert hass.states.get(LAMP).state == STATE_UNAVAILABLE
+    assert "is unavailable" in caplog.text
 
     stick.silent = False
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5))
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get(LAMP).state == STATE_OFF
+    assert "is available again" in caplog.text
 
 
 async def test_unlearned_channel_is_unavailable(

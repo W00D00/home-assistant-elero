@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
+
 from homeassistant.components.cover import CoverDeviceClass, CoverEntityFeature
 from homeassistant.const import CONF_NAME
 
@@ -44,6 +46,7 @@ CONF_COVERS = "covers"
 CONF_GROUPS = "groups"
 CONF_GROUP_ID = "id"
 CONF_YAML_IMPORTED = "yaml_imported"
+# Removed option (until 4.10.0), dropped by the 3.2 migration.
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_LIGHTS = "lights"
 CONF_DIMMABLE = "dimmable"
@@ -55,9 +58,10 @@ CONF_TILT_STEP = "tilt_step"
 # poll is a radio telegram to the receiver and its answer; the Elero radio is
 # designed for a few telegrams per hour, so do not poll too often. Moving
 # receivers are polled faster anyway.
-DEFAULT_SCAN_INTERVAL = 60
-MIN_SCAN_INTERVAL = 15
-MAX_SCAN_INTERVAL = 3600
+# How often the receivers are polled. Not configurable (HA quality scale
+# rule "appropriate-polling"); use homeassistant.update_entity in an
+# automation to poll more often.
+SCAN_INTERVAL_SECONDS = 60
 
 # Cover position (%) shown for the programmed ventilation/tilting and
 # intermediate positions of a receiver. The receiver only reports that it is
@@ -73,6 +77,20 @@ MAX_PROGRAMMED_POSITION = 99
 DEFAULT_TILT_STEP = 20
 MIN_TILT_STEP = 0
 MAX_TILT_STEP = 10000
+
+# Entity service: a short UP or DOWN followed by STOP, e.g. to turn the
+# slats of a venetian blind a little, like a short press on the remote.
+SERVICE_TILT_STEP = "tilt_step"
+ATTR_DIRECTION = "direction"
+ATTR_DURATION = "duration"
+DIRECTION_UP = "up"
+DIRECTION_DOWN = "down"
+TILT_STEP_SCHEMA = {
+    vol.Required(ATTR_DIRECTION): vol.In([DIRECTION_UP, DIRECTION_DOWN]),
+    vol.Optional(ATTR_DURATION): vol.All(
+        vol.Coerce(int), vol.Range(min=MIN_TILT_STEP, max=MAX_TILT_STEP)
+    ),
+}
 
 CONNECTION_SERIAL = "serial"
 CONNECTION_REMOTE = "remote"

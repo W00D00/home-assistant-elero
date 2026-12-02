@@ -215,10 +215,17 @@ async def test_one_polling_cycle_per_transmitter(
     assert _info_polls(stick, 2) == 1
 
 
-async def test_polling_interval_option(hass: HomeAssistant, stick: FakeStick) -> None:
+async def test_old_polling_interval_option_is_dropped(
+    hass: HomeAssistant, stick: FakeStick
+) -> None:
+    """The interval of 4.10.0 and older is removed; polling stays at 60 s."""
     entry = elero_entry([cover_options(1, "Living room")], scan_interval=20)
     await _setup(hass, entry)
+    assert entry.options == {}
+    assert entry.minor_version == 2
     stick.commands.clear()
 
     await _tick(hass, 21)
+    assert _info_polls(stick, 1) == 0
+    await _tick(hass, 61)
     assert _info_polls(stick, 1) == 1

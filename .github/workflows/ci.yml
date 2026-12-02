@@ -14,13 +14,13 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install dependencies
-        run: pip install pytest-homeassistant-custom-component pyserial ruff
+        run: pip install pytest-homeassistant-custom-component pyserial pytest-cov ruff
       - name: Ruff format
         run: ruff format --check .
       - name: Ruff lint
         run: ruff check .
       - name: Tests
-        run: pytest
+        run: pytest --cov=custom_components/elero --cov-report=term-missing --cov-fail-under=95
 
   hassfest:
     runs-on: ubuntu-latest
