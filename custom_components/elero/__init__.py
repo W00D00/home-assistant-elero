@@ -81,7 +81,7 @@ from .transmitter import (
     discover_sticks,
 )
 
-__version__ = "4.14.0"
+__version__ = "4.15.0"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -651,7 +651,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
     )
     async_update_untaught_channels(hass, entry)
     _async_start_channel_check(hass, entry)
+    _async_warn_elero_state_attribute(hass, entry)
     return True
+
+
+ELERO_STATE_ATTRIBUTE_ISSUE = "deprecated_elero_state_attribute"
+
+
+@callback
+def _async_warn_elero_state_attribute(
+    hass: HomeAssistant, entry: EleroConfigEntry
+) -> None:
+    """Tell once that the elero_state attribute of covers goes in 5.0.0.
+
+    The Elero state sensor of each cover shows the same value. Home
+    Assistant keeps the notice dismissed once the user ignores it.
+    """
+    if not entry_covers(entry):
+        return
+    if not hass.data.get(ELERO_STATE_ATTRIBUTE_ISSUE):
+        hass.data[ELERO_STATE_ATTRIBUTE_ISSUE] = True
+        _LOGGER.info(
+            "The elero_state attribute of Elero covers is deprecated and will be"
+            " removed in 5.0.0; use the Elero state sensor of the cover instead"
+        )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ELERO_STATE_ATTRIBUTE_ISSUE,
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ELERO_STATE_ATTRIBUTE_ISSUE,
+        learn_more_url="https://github.com/W00D00/home-assistant-elero#elero-state-sensor",
+    )
 
 
 @callback

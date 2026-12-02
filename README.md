@@ -492,7 +492,12 @@ positions:
 cover shows its own values if set with *Change cover*, as position and as tilt.
 
 The cover also has the attributes `channels` (its channel, a list for groups)
-and `elero_state` (the raw Elero state).
+and `elero_state` (the raw Elero state). The `elero_state` attribute of covers
+is **deprecated** since 4.15.0 and will be removed in 5.0.0: use the
+[Elero state sensor](#elero-state-sensor) of the cover instead, for example
+`{{ states('sensor.living_room_elero_state') }}` instead of
+`{{ state_attr('cover.living_room', 'elero_state') }}`. Lights keep their
+`elero_state` attribute, as they have no *Elero state* sensor.
 
 A cover is **unavailable** when the stick is not connected, when its channel is not
 taught to the stick (see
@@ -625,6 +630,11 @@ The integration may create these notices under *Settings → System → Repairs*
   channel is missing on the stick. It disappears by itself once they are taught
   again or removed. See
   [Channels not taught to the stick](#channels-not-taught-to-the-stick).
+- **The elero_state attribute of Elero covers will be removed** (since 4.15.0):
+  shown when covers are configured. Change automations, scripts, templates and
+  dashboards that read the `elero_state` attribute of a cover to the
+  [Elero state sensor](#elero-state-sensor), then ignore the notice (it does
+  not come back). The attribute is removed in 5.0.0.
 
 ## Lights (experimental)
 
@@ -720,8 +730,9 @@ remove the YAML.
 Changes compared to version 3.x:
 
 - The former extra states `intermediate`, `stopped`, `ventilation/tilt` and
-  `undefined` are no longer used as entity state; the raw Elero state is still in
-  the `elero_state` attribute.
+  `undefined` are no longer used as entity state; the raw Elero state is shown
+  by the [Elero state sensor](#elero-state-sensor) (the `elero_state` attribute
+  is deprecated and will be removed in 5.0.0).
 - The device classes are more specific (see [Controlling a cover](#controlling-a-cover));
   before, everything except rolling doors was `window`.
 - The `ELERO_DEVICE` / `ELERO_SERIAL_NUMBER` environment variables are no longer

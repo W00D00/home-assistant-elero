@@ -216,6 +216,10 @@
     "channels_not_taught": {
       "title": "Az Elero adó stickre ({transmitter}) nem betanított csatornák",
       "description": "Ezek a redőnyök vagy lámpák be vannak állítva, de a csatornájuk nincs betanítva a(z) {transmitter} Elero adó stickre (név: csatorna):\n\n{channels}\n\nEzek nem elérhetők, és a lekérdezésük szünetel, hogy ne lassítsák a többi redőnyt. Ez akkor fordul elő, ha a csatornát sosem tanították be, vagy a stick elvesztette (például áramszünet után).\n\nA javításhoz tanítsd be újra a vevőt a stick csatornájára (lásd a Centero kezelési útmutatót), vagy töröld a redőnyt vagy lámpát a Beállítások → Eszközök és szolgáltatások → Elero → Konfigurálás menüben. A sticket óránként ellenőrizzük, így ez az üzenet újraindítás nélkül magától eltűnik, ha minden csatorna be van tanítva."
+    },
+    "deprecated_elero_state_attribute": {
+      "title": "Az Elero redőnyök elero_state attribútuma megszűnik",
+      "description": "Az Elero redőnyök `elero_state` attribútuma elavult, és az 5.0.0 verzióban megszűnik. Minden redőny *Elero állapot* szenzora (például `sensor.nappali_elero_allapot`) ugyanazt a nyers állapotot mutatja.\n\nHa egy automatizálás, szkript, sablon vagy irányítópult a `state_attr(..., 'elero_state')` kifejezést vagy egy redőny `elero_state` attribútumát olvassa, írd át úgy, hogy az *Elero állapot* szenzor állapotát használja. Utána hagyd figyelmen kívül ezt az értesítést; nem jelenik meg újra. A lámpáknál semmi nem változik."
     }
   },
   "entity": {
