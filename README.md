@@ -742,6 +742,8 @@ automatically. See [Polling interval](#4-polling-interval).
 
 Version 4.0.0 put all covers and groups on the transmitter device, so their names
 started with *Elero*. From 4.1.0 on every cover and group has its own device again.
+The move runs once, when Home Assistant migrates the config entry on the first start
+of the new version (since 4.14.0; before, it was checked at every start).
 Entity IDs stay the same; a name or area given to a cover entity moves to its new
 device.
 

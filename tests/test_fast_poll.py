@@ -222,7 +222,7 @@ async def test_old_polling_interval_option_is_dropped(
     entry = elero_entry([cover_options(1, "Living room")], scan_interval=20)
     await _setup(hass, entry)
     assert entry.options == {}
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     stick.commands.clear()
 
     await _tick(hass, 21)

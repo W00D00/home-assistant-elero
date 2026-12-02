@@ -504,6 +504,37 @@ async def test_entity_moves_to_its_own_device(
     assert kitchen_device.name == "Kitchen"
     assert kitchen_device.name_by_user == "Pantry"
     assert hass.states.get("cover.pantry").attributes["friendly_name"] == "Pantry"
+    # The move is a config entry migration: it runs once.
+    assert config_entry.minor_version == 3
+
+
+async def test_entity_move_runs_only_in_migration(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """A migrated entry is not checked for 4.0.0 entities at every start."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, minor_version=3)
+    hub = device_registry.async_get_or_create(
+        config_entry_id=config_entry.entry_id,
+        identifiers={(DOMAIN, SERIAL_NUMBER)},
+        name="Elero",
+    )
+    entity = entity_registry.async_get_or_create(
+        "cover",
+        DOMAIN,
+        f"{SERIAL_NUMBER}_1",
+        config_entry=config_entry,
+        device_id=hub.id,
+        suggested_object_id="Living room",
+    )
+    entity_registry.async_update_entity(entity.entity_id, name="Living room")
+
+    await _setup(hass, config_entry)
+
+    assert entity_registry.async_get(LIVING_ROOM).name == "Living room"
 
 
 async def test_group_unique_id(
