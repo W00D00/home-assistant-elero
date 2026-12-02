@@ -26,6 +26,7 @@ async def async_get_config_entry_diagnostics(
     """Return the diagnostics of a transmitter."""
     runtime = entry.runtime_data
     transmitter = runtime.transmitter
+    coordinator = runtime.coordinator
     return {
         "entry": {
             "version": entry.version,
@@ -46,6 +47,20 @@ async def async_get_config_entry_diagnostics(
             "connected": transmitter.connected,
             "learned_channels": sorted(transmitter.learned_channels),
             "untaught_channels": sorted(runtime.untaught_channels),
+        },
+        "polling": {
+            "interval_seconds": coordinator.update_interval.total_seconds()
+            if coordinator.update_interval
+            else None,
+            "last_update_success": coordinator.last_update_success,
+            "last_error": str(coordinator.last_exception)
+            if coordinator.last_exception
+            else None,
+            "fast_polling_channels": coordinator.fast_polling(),
+            "channels": {
+                str(channel): {"status": state.status, "reachable": state.reachable}
+                for channel, state in sorted(coordinator.data.items())
+            },
         },
         "covers": {
             str(channel): {

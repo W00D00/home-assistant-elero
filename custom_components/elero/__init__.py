@@ -72,6 +72,7 @@ from .const import (
     light_unique_id,
     receiver_device_info,
 )
+from .coordinator import EleroCoordinator
 from .transmitter import (
     PRIORITY_INFO,
     EleroError,
@@ -80,7 +81,7 @@ from .transmitter import (
     discover_sticks,
 )
 
-__version__ = "4.11.0"
+__version__ = "4.12.0"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -134,6 +135,8 @@ class EleroRuntimeData:
     """Runtime data of an Elero config entry."""
 
     transmitter: EleroTransmitter
+    # Polls the covers and lights of the transmitter.
+    coordinator: EleroCoordinator
     # Cover entities by channel, used by group entities.
     covers: dict[int, Any] = field(default_factory=dict)
     # Configured channels missing on the stick at the last check.
@@ -622,7 +625,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
     hub = _async_get_or_create_hub(hass, entry)
     _async_remove_stale_entities(hass, entry)
     _async_move_to_cover_devices(hass, entry, hub)
-    entry.runtime_data = EleroRuntimeData(transmitter=transmitter)
+    coordinator = EleroCoordinator(
+        hass, entry, transmitter, list(_configured_channels(entry))
+    )
+    entry.runtime_data = EleroRuntimeData(
+        transmitter=transmitter, coordinator=coordinator
+    )
 
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -630,6 +638,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
         await hass.async_add_executor_job(transmitter.close_serial)
         raise
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    # The first poll runs after the setup, not in async_config_entry_first_
+    # refresh: asking every receiver of a slow stick would delay the setup.
+    # Until a receiver answers, its state is unknown.
+    entry.async_create_task(
+        hass, coordinator.async_refresh(), name=f"{coordinator.name} first poll"
+    )
     async_update_untaught_channels(hass, entry)
     _async_start_channel_check(hass, entry)
     return True

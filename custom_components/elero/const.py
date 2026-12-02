@@ -173,11 +173,6 @@ def entry_lights(entry: ConfigEntry) -> list[dict[str, Any]]:
     )
 
 
-def signal_elero_state(serial_number: str, channel: int) -> str:
-    """Return the dispatcher signal for new states of a receiver."""
-    return f"{DOMAIN}_state_{serial_number}_{channel}"
-
-
 def cover_unique_id(serial_number: str, channel: int) -> str:
     """Return the unique ID of a cover (the same as in version 3.x)."""
     return f"{serial_number}_{channel}"
