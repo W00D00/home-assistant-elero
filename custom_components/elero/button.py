@@ -26,10 +26,11 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
     CONF_CHANNEL,
-    CONF_COVERS,
+    CONF_SUBENTRY_ID,
     DEFAULT_ELERO_DEVICE_CLASS,
     button_unique_id,
     cover_unique_id,
+    entry_covers,
     signal_elero_state,
 )
 from .cover import EleroCover, cover_device_info
@@ -71,17 +72,21 @@ async def async_setup_entry(
 ) -> None:
     """Set up the ventilation and intermediate buttons of every cover."""
     runtime = entry.runtime_data
-    async_add_entities(
-        EleroPositionButton(
-            runtime,
-            description,
-            options[CONF_NAME],
-            options[CONF_CHANNEL],
-            options.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS),
+    for options in entry_covers(entry):
+        # The buttons belong to the subentry and device of their cover.
+        async_add_entities(
+            [
+                EleroPositionButton(
+                    runtime,
+                    description,
+                    options[CONF_NAME],
+                    options[CONF_CHANNEL],
+                    options.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS),
+                )
+                for description in BUTTONS
+            ],
+            config_subentry_id=options[CONF_SUBENTRY_ID],
         )
-        for options in entry.options.get(CONF_COVERS, [])
-        for description in BUTTONS
-    )
 
 
 class EleroPositionButton(ButtonEntity):

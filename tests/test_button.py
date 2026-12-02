@@ -17,7 +17,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from custom_components.elero.const import DOMAIN
+from custom_components.elero.const import DOMAIN, SUBENTRY_COVER
 from custom_components.elero.transmitter import (
     PAYLOAD_INTERMEDIATE_POS,
     PAYLOAD_VENTILATION_POS_TILTING,
@@ -30,6 +30,7 @@ from .conftest import (
     cover_options,
     elero_entry,
     group_options,
+    subentry_id,
 )
 
 VENTILATION = "button.living_room_ventilation_position"
@@ -168,9 +169,8 @@ async def test_buttons_removed_with_the_cover(
     registry = er.async_get(hass)
     assert registry.async_get(KITCHEN_VENTILATION) is not None
 
-    hass.config_entries.async_update_entry(
-        config_entry,
-        options={**config_entry.options, "covers": [cover_options(1, "Living room")]},
+    hass.config_entries.async_remove_subentry(
+        config_entry, subentry_id(config_entry, SUBENTRY_COVER, "Kitchen")
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert registry.async_get(KITCHEN_VENTILATION) is None
@@ -192,3 +192,15 @@ async def test_groups_have_no_buttons(hass: HomeAssistant) -> None:
         if e.domain == BUTTON_DOMAIN
     ]
     assert len(buttons) == 2
+
+
+async def test_buttons_belong_to_the_cover_subentry(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """The buttons link to the subentry of their cover, like the cover itself."""
+    await _setup(hass, config_entry)
+    registry = er.async_get(hass)
+    expected = subentry_id(config_entry, SUBENTRY_COVER, "Living room")
+    assert registry.async_get("cover.living_room").config_subentry_id == expected
+    for entity_id in (VENTILATION, INTERMEDIATE):
+        assert registry.async_get(entity_id).config_subentry_id == expected

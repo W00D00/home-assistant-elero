@@ -14,6 +14,11 @@ import serial
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
 
+from custom_components.elero.config_flow import (
+    cover_subentry,
+    group_subentry,
+    light_subentry,
+)
 from custom_components.elero.const import (
     CONF_BAUDRATE,
     CONF_BYTESIZE,
@@ -332,7 +337,35 @@ def elero_entry(
     scan_interval: int | None = None,
     lights: list[dict[str, Any]] | None = None,
 ) -> MockConfigEntry:
-    """Return a config entry of the local stick with covers and groups."""
+    """Return a config entry of the local stick with covers, groups and lights.
+
+    Covers, groups and lights are subentries (config entry version 3).
+    """
+    options: dict[str, Any] = {}
+    if scan_interval is not None:
+        options["scan_interval"] = scan_interval
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title=f"Elero Transmitter {SERIAL_NUMBER}",
+        unique_id=SERIAL_NUMBER,
+        version=3,
+        data=serial_entry_data(),
+        options=options,
+        subentries_data=[
+            *(cover_subentry(cover) for cover in covers),
+            *(group_subentry(group) for group in groups or []),
+            *(light_subentry(light) for light in lights or []),
+        ],
+    )
+
+
+def elero_entry_v2(
+    covers: list[dict[str, Any]],
+    groups: list[dict[str, Any]] | None = None,
+    scan_interval: int | None = None,
+    lights: list[dict[str, Any]] | None = None,
+) -> MockConfigEntry:
+    """Return a config entry of version 2 (covers, groups, lights in options)."""
     options: dict[str, Any] = {CONF_COVERS: covers, CONF_GROUPS: groups or []}
     if scan_interval is not None:
         options["scan_interval"] = scan_interval
@@ -345,6 +378,15 @@ def elero_entry(
         version=2,
         data=serial_entry_data(),
         options=options,
+    )
+
+
+def subentry_id(entry: MockConfigEntry, subentry_type: str, title: str) -> str:
+    """Return the ID of the subentry of a type with the title."""
+    return next(
+        sub.subentry_id
+        for sub in entry.subentries.values()
+        if sub.subentry_type == subentry_type and sub.title == title
     )
 
 

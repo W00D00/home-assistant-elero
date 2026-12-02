@@ -15,19 +15,17 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.service_info.usb import UsbServiceInfo
 
 from custom_components.elero.const import (
     CONF_CHANNEL,
     CONF_CHANNELS,
     CONF_CONNECTION,
-    CONF_COVERS,
     CONF_DEVICE_PATH,
     CONF_DIMMABLE,
     CONF_GROUP_ID,
-    CONF_GROUPS,
     CONF_INTERMEDIATE_POSITION,
-    CONF_LIGHTS,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
@@ -47,6 +45,7 @@ from .conftest import (
     elero_entry,
     group_options,
     light_options,
+    subentry_id,
 )
 
 
@@ -82,9 +81,13 @@ async def test_serial_flow_creates_covers_for_taught_channels(
     assert result["data"][CONF_TRANSMITTER_SERIAL_NUMBER] == SERIAL_NUMBER
 
     entry = result["result"]
-    channels = [cover[CONF_CHANNEL] for cover in entry.options[CONF_COVERS]]
-    assert channels == [1, 3, 9]
-    assert entry.subentries == {}
+    assert entry.version == 3
+    assert entry.options == {}
+    covers = sorted(entry.subentries.values(), key=lambda sub: sub.data[CONF_CHANNEL])
+    assert [sub.subentry_type for sub in covers] == ["cover"] * 3
+    assert [sub.data[CONF_CHANNEL] for sub in covers] == [1, 3, 9]
+    assert [sub.title for sub in covers] == ["Channel 1", "Channel 3", "Channel 9"]
+    assert covers[0].unique_id == "channel_1"
     assert hass.states.get("cover.channel_3") is not None
 
 
@@ -94,7 +97,8 @@ async def test_serial_flow_without_covers(hass: HomeAssistant) -> None:
         flow_id, {CONF_DEVICE_PATH: DEVICE_PATH, "add_channels": False}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["result"].options == {CONF_COVERS: [], CONF_GROUPS: []}
+    assert result["result"].options == {}
+    assert result["result"].subentries == {}
 
 
 async def test_serial_flow_unknown_port_needs_serial_number(
@@ -319,69 +323,110 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.async_block_till_done()
 
 
-async def _options_step(hass: HomeAssistant, entry: MockConfigEntry, step: str):
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.MENU
-    assert step in result["menu_options"]
-    return await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": step}
+async def _add(hass: HomeAssistant, entry: MockConfigEntry, subentry_type: str):
+    """Start the flow that adds a subentry of the type."""
+    return await hass.config_entries.subentries.async_init(
+        (entry.entry_id, subentry_type), context={"source": SOURCE_USER}
     )
 
 
-async def test_options_menu(hass: HomeAssistant) -> None:
-    entry = elero_entry([cover_options(1)])
-    entry.add_to_hass(hass)
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    # Groups need two covers.
-    assert result["menu_options"] == [
-        "add_cover",
-        "edit_cover",
-        "remove_covers",
-        "add_light",
-        "polling",
+async def _reconfigure(
+    hass: HomeAssistant, entry: MockConfigEntry, subentry_type: str, title: str
+):
+    """Start the flow that changes a subentry (the gear on its device)."""
+    return await hass.config_entries.subentries.async_init(
+        (entry.entry_id, subentry_type),
+        context={
+            "source": SOURCE_RECONFIGURE,
+            "subentry_id": subentry_id(entry, subentry_type, title),
+        },
+    )
+
+
+async def _configure(hass: HomeAssistant, result, user_input):
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+def _subentries(entry: MockConfigEntry, subentry_type: str) -> list:
+    return [
+        sub for sub in entry.subentries.values() if sub.subentry_type == subentry_type
     ]
 
-    entry = elero_entry([])
-    entry.add_to_hass(hass)
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["menu_options"] == ["add_cover", "add_light", "polling"]
+
+async def test_supported_subentry_types(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Covers, groups and lights can be added and changed."""
+    config_entry.add_to_hass(hass)
+    assert config_entry.supported_subentry_types == {
+        "cover": {"supports_reconfigure": True},
+        "group": {"supports_reconfigure": True},
+        "light": {"supports_reconfigure": True},
+    }
+
+
+async def test_options_flow_sets_polling_interval(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    await _setup(hass, config_entry)
+    covers = dict(config_entry.subentries)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+    assert result["data_schema"]({})["scan_interval"] == 60
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"scan_interval": 120.0}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options == {"scan_interval": 120}
+    assert config_entry.subentries == covers
 
 
 async def test_add_cover(
     hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
 ) -> None:
-    stick.learned = {1, 2, 5}
+    stick.learned = {1, 2, 5, 6}
     await _setup(hass, config_entry)
-
-    result = await _options_step(hass, config_entry, "add_cover")
+    result = await _add(hass, config_entry, "cover")
     assert result["type"] is FlowResultType.FORM
-    # Only taught channels which are not configured yet are offered.
-    channel_selector = result["data_schema"].schema[CONF_CHANNEL]
-    assert channel_selector.config["options"] == ["5"]
+    assert result["step_id"] == "user"
+    # Only taught channels without a cover are offered.
+    assert result["data_schema"].schema[CONF_CHANNEL].config["options"] == ["5", "6"]
 
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
+    result = await _configure(
+        hass,
+        result,
         {
             CONF_NAME: "Bathroom",
-            CONF_CHANNEL: "5",
-            CONF_DEVICE_CLASS: "roller_shutter",
+            CONF_CHANNEL: "6",
+            CONF_DEVICE_CLASS: "venetian_blind",
             CONF_SUPPORTED_FEATURES: ["up", "down"],
         },
     )
-    await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options[CONF_COVERS][-1] == {
-        CONF_CHANNEL: 5,
-        CONF_NAME: "Bathroom",
-        CONF_DEVICE_CLASS: "roller shutter",
+    cover = next(
+        sub for sub in _subentries(config_entry, "cover") if sub.title == "Bathroom"
+    )
+    assert cover.unique_id == "channel_6"
+    assert dict(cover.data) == {
+        CONF_CHANNEL: 6,
+        CONF_DEVICE_CLASS: "venetian blind",
         CONF_SUPPORTED_FEATURES: ["up", "down"],
-        # Defaults of the form, filled in by the frontend.
         CONF_VENTILATION_POSITION: 25,
         CONF_INTERMEDIATE_POSITION: 75,
         CONF_TILT_STEP: 20,
     }
-    # The entry was reloaded and the new cover exists.
+    # The entry was reloaded; the cover and its device belong to the subentry.
     assert hass.states.get("cover.bathroom") is not None
+    entity = er.async_get(hass).async_get("cover.bathroom")
+    assert entity.config_subentry_id == cover.subentry_id
+    device = dr.async_get(hass).async_get(entity.device_id)
+    assert device.config_subentry_id == cover.subentry_id
 
 
 async def test_add_cover_no_free_channel(
@@ -389,7 +434,7 @@ async def test_add_cover_no_free_channel(
 ) -> None:
     stick.learned = {1, 2}
     await _setup(hass, config_entry)
-    result = await _options_step(hass, config_entry, "add_cover")
+    result = await _add(hass, config_entry, "cover")
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "no_free_channels"
 
@@ -399,258 +444,46 @@ async def test_add_cover_entry_not_loaded(
 ) -> None:
     """Without a connection all channels except the configured ones are offered."""
     config_entry.add_to_hass(hass)
-    result = await _options_step(hass, config_entry, "add_cover")
+    result = await _add(hass, config_entry, "cover")
     options = result["data_schema"].schema[CONF_CHANNEL].config["options"]
     assert options == [str(ch) for ch in range(3, 16)]
 
 
-async def test_edit_cover(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
+async def test_reconfigure_cover(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
     await _setup(hass, config_entry)
-    result = await _options_step(hass, config_entry, "edit_cover")
-    assert result["step_id"] == "edit_cover"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CHANNEL: "1"}
-    )
-    assert result["step_id"] == "cover_details"
+    result = await _reconfigure(hass, config_entry, "cover", "Living room")
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
     assert result["description_placeholders"] == {CONF_CHANNEL: "1"}
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
+    result = await _configure(
+        hass,
+        result,
         {
             CONF_NAME: "Terrace door",
             CONF_DEVICE_CLASS: "rolling_door",
             CONF_SUPPORTED_FEATURES: ["up", "down", "stop"],
         },
     )
-    await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    cover = config_entry.options[CONF_COVERS][0]
-    assert cover[CONF_CHANNEL] == 1
-    assert cover[CONF_NAME] == "Terrace door"
-    assert cover[CONF_DEVICE_CLASS] == "rolling door"
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    cover = next(
+        sub for sub in _subentries(config_entry, "cover") if sub.data[CONF_CHANNEL] == 1
+    )
+    assert cover.title == "Terrace door"
+    assert cover.data[CONF_DEVICE_CLASS] == "rolling door"
     # The entity ID stays, the name changes.
     state = hass.states.get("cover.living_room")
     assert state.attributes["friendly_name"].endswith("Terrace door")
 
 
-async def test_remove_covers_updates_groups(hass: HomeAssistant) -> None:
-    entry = elero_entry(
-        [cover_options(1), cover_options(2), cover_options(3)],
-        [
-            group_options("g1", "Pair", [1, 2], ["up"]),
-            group_options("g2", "All", [1, 2, 3], ["up"]),
-        ],
-    )
-    await _setup(hass, entry)
-    result = await _options_step(hass, entry, "remove_covers")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CHANNELS: ["2"]}
-    )
-    await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert [c[CONF_CHANNEL] for c in entry.options[CONF_COVERS]] == [1, 3]
-    # A group with less than two covers left is removed.
-    assert entry.options[CONF_GROUPS] == [group_options("g2", "All", [1, 3], ["up"])]
-    assert hass.states.get("cover.cover_2") is None
-
-
-async def test_add_group(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
-    await _setup(hass, config_entry)
-    result = await _options_step(hass, config_entry, "add_group")
-    assert result["type"] is FlowResultType.FORM
-    options = result["data_schema"].schema[CONF_CHANNELS].config["options"]
-    assert [o["label"] for o in options] == ["1: Living room", "2: Kitchen"]
-
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_NAME: "Ground floor", CONF_CHANNELS: ["1"], CONF_SUPPORTED_FEATURES: []},
-    )
-    assert result["errors"] == {CONF_CHANNELS: "select_two_channels"}
-
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {
-            CONF_NAME: "Ground floor",
-            CONF_CHANNELS: ["2", "1"],
-            CONF_SUPPORTED_FEATURES: ["up", "down", "stop"],
-        },
-    )
-    await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    group = config_entry.options[CONF_GROUPS][0]
-    assert group[CONF_CHANNELS] == [1, 2]
-    assert group[CONF_GROUP_ID]
-    assert hass.states.get("cover.ground_floor") is not None
-
-
-async def test_edit_and_remove_group(hass: HomeAssistant) -> None:
-    entry = elero_entry(
-        [cover_options(1), cover_options(2)],
-        [group_options("g1", "Group", [1, 2], ["up"])],
-    )
-    await _setup(hass, entry)
-
-    result = await _options_step(hass, entry, "edit_group")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_GROUP_ID: "g1"}
-    )
-    assert result["step_id"] == "group_details"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_NAME: "Group", CONF_CHANNELS: ["2"], CONF_SUPPORTED_FEATURES: ["up"]},
-    )
-    assert result["errors"] == {CONF_CHANNELS: "select_two_channels"}
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {
-            CONF_NAME: "All",
-            CONF_CHANNELS: ["1", "2"],
-            CONF_SUPPORTED_FEATURES: ["up", "down"],
-        },
-    )
-    await hass.async_block_till_done()
-    assert entry.options[CONF_GROUPS] == [
-        group_options("g1", "All", [1, 2], ["up", "down"])
-    ]
-
-    result = await _options_step(hass, entry, "remove_groups")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_GROUPS: ["g1"]}
-    )
-    await hass.async_block_till_done()
-    assert entry.options[CONF_GROUPS] == []
-    assert hass.states.get("cover.group") is None
-
-
-async def test_polling_interval(
-    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
-) -> None:
-    await _setup(hass, config_entry)
-    covers = config_entry.options[CONF_COVERS]
-
-    result = await _options_step(hass, config_entry, "polling")
-    assert result["type"] is FlowResultType.FORM
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"scan_interval": 120}
-    )
-    await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options["scan_interval"] == 120
-    assert config_entry.options[CONF_COVERS] == covers
-
-    # Other changes keep the interval.
-    stick.learned = {1, 2, 5}
-    result = await _options_step(hass, config_entry, "add_cover")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {
-            CONF_NAME: "Bathroom",
-            CONF_CHANNEL: "5",
-            CONF_DEVICE_CLASS: "roller_shutter",
-            CONF_SUPPORTED_FEATURES: ["up", "down"],
-        },
-    )
-    await hass.async_block_till_done()
-    assert config_entry.options["scan_interval"] == 120
-
-
-async def test_options_menu_with_lights(hass: HomeAssistant) -> None:
-    entry = elero_entry([], lights=[light_options(5)])
-    entry.add_to_hass(hass)
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["menu_options"] == [
-        "add_cover",
-        "add_light",
-        "edit_light",
-        "remove_lights",
-        "polling",
-    ]
-
-
-async def test_add_light(
-    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
-) -> None:
-    stick.learned = {1, 2, 5, 6}
-    await _setup(hass, config_entry)
-    covers = config_entry.options[CONF_COVERS]
-
-    result = await _options_step(hass, config_entry, "add_light")
-    assert result["type"] is FlowResultType.FORM
-    # Channels of covers are not offered.
-    assert result["data_schema"].schema[CONF_CHANNEL].config["options"] == ["5", "6"]
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_NAME: "Terrace", CONF_CHANNEL: "6", CONF_DIMMABLE: True},
-    )
-    await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options[CONF_LIGHTS] == [
-        {CONF_CHANNEL: 6, CONF_NAME: "Terrace", CONF_DIMMABLE: True}
-    ]
-    assert config_entry.options[CONF_COVERS] == covers
-    assert hass.states.get("light.terrace") is not None
-
-    # A channel with a light is not offered for a new cover.
-    result = await _options_step(hass, config_entry, "add_cover")
-    assert result["data_schema"].schema[CONF_CHANNEL].config["options"] == ["5"]
-
-
-async def test_cover_changes_keep_lights(hass: HomeAssistant, stick: FakeStick) -> None:
-    lights = [light_options(5, "Terrace")]
-    entry = elero_entry([cover_options(1), cover_options(2)], lights=lights)
-    await _setup(hass, entry)
-    result = await _options_step(hass, entry, "remove_covers")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CHANNELS: ["2"]}
-    )
-    await hass.async_block_till_done()
-    assert entry.options[CONF_LIGHTS] == lights
-    assert hass.states.get("light.terrace") is not None
-
-
-async def test_edit_and_remove_light(hass: HomeAssistant, stick: FakeStick) -> None:
-    entry = elero_entry(
-        [cover_options(1)], lights=[light_options(5, "Terrace"), light_options(6)]
-    )
-    await _setup(hass, entry)
-
-    result = await _options_step(hass, entry, "edit_light")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CHANNEL: "5"}
-    )
-    assert result["step_id"] == "light_details"
-    assert result["description_placeholders"] == {CONF_CHANNEL: "5"}
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_NAME: "Garden", CONF_DIMMABLE: True}
-    )
-    await hass.async_block_till_done()
-    assert entry.options[CONF_LIGHTS][0] == {
-        CONF_CHANNEL: 5,
-        CONF_NAME: "Garden",
-        CONF_DIMMABLE: True,
-    }
-    # The entity ID stays, the name changes.
-    assert hass.states.get("light.terrace").attributes["friendly_name"] == "Garden"
-
-    result = await _options_step(hass, entry, "remove_lights")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_LIGHTS: ["5", "6"]}
-    )
-    await hass.async_block_till_done()
-    # Without lights the options look like before the light platform.
-    assert CONF_LIGHTS not in entry.options
-    assert hass.states.get("light.terrace") is None
-    assert len(entry.options[CONF_COVERS]) == 1
-
-
-async def test_edit_cover_positions(
+async def test_reconfigure_cover_positions(
     hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
     """Ventilation/intermediate position and tilt step are set per cover."""
     await _setup(hass, config_entry)
-    result = await _options_step(hass, config_entry, "edit_cover")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CHANNEL: "1"}
-    )
+    result = await _reconfigure(hass, config_entry, "cover", "Living room")
     # A cover without settings shows the defaults.
     schema = result["data_schema"](
         {
@@ -663,8 +496,9 @@ async def test_edit_cover_positions(
     assert schema[CONF_INTERMEDIATE_POSITION] == 75
     assert schema[CONF_TILT_STEP] == 20
 
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
+    result = await _configure(
+        hass,
+        result,
         {
             CONF_NAME: "Living room",
             CONF_DEVICE_CLASS: "venetian_blind",
@@ -674,18 +508,20 @@ async def test_edit_cover_positions(
             CONF_TILT_STEP: 450.0,
         },
     )
-    await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    cover = config_entry.options[CONF_COVERS][0]
-    assert cover[CONF_VENTILATION_POSITION] == 90
-    assert cover[CONF_INTERMEDIATE_POSITION] == 40
-    assert cover[CONF_TILT_STEP] == 450
+    assert result["reason"] == "reconfigure_successful"
+    cover = next(
+        sub for sub in _subentries(config_entry, "cover") if sub.data[CONF_CHANNEL] == 1
+    )
+    assert cover.data[CONF_VENTILATION_POSITION] == 90
+    assert cover.data[CONF_INTERMEDIATE_POSITION] == 40
+    assert cover.data[CONF_TILT_STEP] == 450
+    # The reloaded cover uses them.
+    entity = config_entry.runtime_data.covers[1]
+    assert entity._ventilation_position == 90
+    assert entity._tilt_step == 450
 
     # The form shows the stored values next time.
-    result = await _options_step(hass, config_entry, "edit_cover")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CHANNEL: "1"}
-    )
+    result = await _reconfigure(hass, config_entry, "cover", "Living room")
     schema = result["data_schema"](
         {
             CONF_NAME: "Living room",
@@ -704,10 +540,7 @@ async def test_cover_position_range(
 ) -> None:
     """0 and 100 are the end positions, not a programmed position."""
     await _setup(hass, config_entry)
-    result = await _options_step(hass, config_entry, "edit_cover")
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CHANNEL: "1"}
-    )
+    result = await _reconfigure(hass, config_entry, "cover", "Living room")
     with pytest.raises(vol.Invalid):
         result["data_schema"](
             {
@@ -717,3 +550,157 @@ async def test_cover_position_range(
                 key: value,
             }
         )
+
+
+async def test_remove_cover_updates_groups(hass: HomeAssistant) -> None:
+    entry = elero_entry(
+        [cover_options(1), cover_options(2), cover_options(3)],
+        [
+            group_options("g1", "Pair", [1, 2], ["up"]),
+            group_options("g2", "All", [1, 2, 3], ["up"]),
+        ],
+    )
+    await _setup(hass, entry)
+    hass.config_entries.async_remove_subentry(
+        entry, subentry_id(entry, "cover", "Cover 2")
+    )
+    await hass.async_block_till_done()
+    assert [sub.data[CONF_CHANNEL] for sub in _subentries(entry, "cover")] == [1, 3]
+    # A group with less than two covers left is removed.
+    groups = _subentries(entry, "group")
+    assert [(sub.title, sub.data[CONF_CHANNELS]) for sub in groups] == [("All", [1, 3])]
+    assert hass.states.get("cover.cover_2") is None
+    assert hass.states.get("cover.pair") is None
+    assert hass.states.get("cover.all") is not None
+
+
+async def test_add_group(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
+    await _setup(hass, config_entry)
+    result = await _add(hass, config_entry, "group")
+    assert result["type"] is FlowResultType.FORM
+    options = result["data_schema"].schema[CONF_CHANNELS].config["options"]
+    assert [o["label"] for o in options] == ["1: Living room", "2: Kitchen"]
+
+    result = await _configure(
+        hass,
+        result,
+        {CONF_NAME: "Ground floor", CONF_CHANNELS: ["1"], CONF_SUPPORTED_FEATURES: []},
+    )
+    assert result["errors"] == {CONF_CHANNELS: "select_two_channels"}
+
+    result = await _configure(
+        hass,
+        result,
+        {
+            CONF_NAME: "Ground floor",
+            CONF_CHANNELS: ["2", "1"],
+            CONF_SUPPORTED_FEATURES: ["up", "down", "stop"],
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    group = _subentries(config_entry, "group")[0]
+    assert group.title == "Ground floor"
+    assert group.data[CONF_CHANNELS] == [1, 2]
+    assert group.data[CONF_GROUP_ID]
+    assert hass.states.get("cover.ground_floor") is not None
+
+
+async def test_add_group_needs_two_covers(hass: HomeAssistant) -> None:
+    entry = elero_entry([cover_options(1)])
+    await _setup(hass, entry)
+    result = await _add(hass, entry, "group")
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "not_enough_covers"
+
+
+async def test_reconfigure_and_remove_group(hass: HomeAssistant) -> None:
+    entry = elero_entry(
+        [cover_options(1), cover_options(2)],
+        [group_options("g1", "Group", [1, 2], ["up"])],
+    )
+    await _setup(hass, entry)
+
+    result = await _reconfigure(hass, entry, "group", "Group")
+    assert result["step_id"] == "reconfigure"
+    result = await _configure(
+        hass,
+        result,
+        {CONF_NAME: "Group", CONF_CHANNELS: ["2"], CONF_SUPPORTED_FEATURES: ["up"]},
+    )
+    assert result["errors"] == {CONF_CHANNELS: "select_two_channels"}
+    result = await _configure(
+        hass,
+        result,
+        {
+            CONF_NAME: "All",
+            CONF_CHANNELS: ["1", "2"],
+            CONF_SUPPORTED_FEATURES: ["up", "down"],
+        },
+    )
+    assert result["reason"] == "reconfigure_successful"
+    group = _subentries(entry, "group")[0]
+    assert group.title == "All"
+    assert dict(group.data) == {
+        CONF_GROUP_ID: "g1",
+        CONF_CHANNELS: [1, 2],
+        CONF_SUPPORTED_FEATURES: ["up", "down"],
+    }
+    # The group ID and so the entity ID stay.
+    assert hass.states.get("cover.group").attributes["friendly_name"] == "All"
+
+    hass.config_entries.async_remove_subentry(entry, group.subentry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("cover.group") is None
+
+
+async def test_add_light(
+    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
+) -> None:
+    stick.learned = {1, 2, 5, 6}
+    await _setup(hass, config_entry)
+
+    result = await _add(hass, config_entry, "light")
+    assert result["type"] is FlowResultType.FORM
+    # Channels of covers are not offered.
+    assert result["data_schema"].schema[CONF_CHANNEL].config["options"] == ["5", "6"]
+    result = await _configure(
+        hass, result, {CONF_NAME: "Terrace", CONF_CHANNEL: "6", CONF_DIMMABLE: True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    light = _subentries(config_entry, "light")[0]
+    assert light.title == "Terrace"
+    assert light.unique_id == "channel_6"
+    assert dict(light.data) == {CONF_CHANNEL: 6, CONF_DIMMABLE: True}
+    assert len(_subentries(config_entry, "cover")) == 2
+    assert hass.states.get("light.terrace") is not None
+
+    # A channel with a light is not offered for a new cover.
+    result = await _add(hass, config_entry, "cover")
+    assert result["data_schema"].schema[CONF_CHANNEL].config["options"] == ["5"]
+
+
+async def test_reconfigure_and_remove_light(
+    hass: HomeAssistant, stick: FakeStick
+) -> None:
+    entry = elero_entry(
+        [cover_options(1)], lights=[light_options(5, "Terrace"), light_options(6)]
+    )
+    await _setup(hass, entry)
+
+    result = await _reconfigure(hass, entry, "light", "Terrace")
+    assert result["step_id"] == "reconfigure"
+    assert result["description_placeholders"] == {CONF_CHANNEL: "5"}
+    result = await _configure(hass, result, {CONF_NAME: "Garden", CONF_DIMMABLE: True})
+    assert result["reason"] == "reconfigure_successful"
+    light = next(
+        sub for sub in _subentries(entry, "light") if sub.data[CONF_CHANNEL] == 5
+    )
+    assert light.title == "Garden"
+    assert light.data[CONF_DIMMABLE] is True
+    # The entity ID stays, the name changes.
+    assert hass.states.get("light.terrace").attributes["friendly_name"] == "Garden"
+
+    hass.config_entries.async_remove_subentry(entry, light.subentry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("light.terrace") is None
+    assert len(_subentries(entry, "cover")) == 1

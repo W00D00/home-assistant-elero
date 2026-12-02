@@ -33,12 +33,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from custom_components.elero.const import (
-    ATTR_CHANNELS,
-    ATTR_ELERO_STATE,
-    CONF_LIGHTS,
-    DOMAIN,
-)
+from custom_components.elero.const import ATTR_CHANNELS, ATTR_ELERO_STATE, DOMAIN
 from custom_components.elero.transmitter import (
     PAYLOAD_BUTTON_RELEASED,
     PAYLOAD_DOWN,
@@ -285,12 +280,13 @@ async def test_removed_light_is_deleted(
     await _setup(hass, light_entry)
     assert entity_registry.async_get(LAMP) is not None
 
-    hass.config_entries.async_update_entry(
+    hass.config_entries.async_remove_subentry(
         light_entry,
-        options={
-            **light_entry.options,
-            CONF_LIGHTS: [light_entry.options[CONF_LIGHTS][1]],
-        },
+        next(
+            sub.subentry_id
+            for sub in light_entry.subentries.values()
+            if sub.subentry_type == "light" and sub.data["channel"] == 5
+        ),
     )
     await hass.async_block_till_done()
 

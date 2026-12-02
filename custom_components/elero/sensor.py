@@ -17,9 +17,10 @@ from homeassistant.util import slugify
 
 from .const import (
     CONF_CHANNEL,
-    CONF_COVERS,
+    CONF_SUBENTRY_ID,
     DEFAULT_ELERO_DEVICE_CLASS,
     cover_unique_id,
+    entry_covers,
     signal_elero_state,
 )
 from .cover import cover_device_info
@@ -79,15 +80,19 @@ async def async_setup_entry(
 ) -> None:
     """Set up one Elero state sensor per cover."""
     runtime = entry.runtime_data
-    async_add_entities(
-        EleroStateSensor(
-            runtime,
-            options[CONF_NAME],
-            options[CONF_CHANNEL],
-            options.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS),
+    for options in entry_covers(entry):
+        # The sensor belongs to the subentry and device of its cover.
+        async_add_entities(
+            [
+                EleroStateSensor(
+                    runtime,
+                    options[CONF_NAME],
+                    options[CONF_CHANNEL],
+                    options.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS),
+                )
+            ],
+            config_subentry_id=options[CONF_SUBENTRY_ID],
         )
-        for options in entry.options.get(CONF_COVERS, [])
-    )
 
 
 def state_sensor_unique_id(serial_number: str, channel: int) -> str:

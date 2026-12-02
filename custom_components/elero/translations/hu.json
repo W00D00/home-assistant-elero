@@ -62,144 +62,128 @@
   "options": {
     "step": {
       "init": {
-        "title": "Redőnyök, csoportok és lámpák",
-        "description": "Minden redőny, Elero csoport és lámpa önálló eszköz, amely az adón keresztül csatlakozik.",
-        "menu_options": {
-          "add_cover": "Redőny hozzáadása",
-          "edit_cover": "Redőny módosítása",
-          "remove_covers": "Redőnyök eltávolítása",
-          "add_group": "Elero csoport hozzáadása",
-          "edit_group": "Elero csoport módosítása",
-          "remove_groups": "Elero csoportok eltávolítása",
-          "add_light": "Lámpa hozzáadása",
-          "edit_light": "Lámpa módosítása",
-          "remove_lights": "Lámpák eltávolítása",
-          "polling": "Lekérdezési időköz"
-        }
-      },
-      "add_cover": {
-        "title": "Redőny hozzáadása",
-        "data": {
-          "name": "Név",
-          "channel": "Csatorna",
-          "device_class": "Típus",
-          "supported_features": "Támogatott funkciók",
-          "ventilation_position": "Szellőztető pozíció",
-          "intermediate_position": "Köztes pozíció",
-          "tilt_step": "Lamella léptetés ideje"
-        },
-        "data_description": {
-          "ventilation_position": "A beprogramozott szellőztető/lamella pozícióhoz mutatott helyzet (%); a pozíció csúszka is ezt használja. A vevő csak azt jelzi, hogy ott van, azt nem, hogy hol.",
-          "intermediate_position": "A beprogramozott köztes pozícióhoz mutatott helyzet (%); a pozíció csúszka is ezt használja.",
-          "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához."
-        }
-      },
-      "edit_cover": {
-        "title": "Redőny módosítása",
-        "data": {
-          "channel": "Redőny"
-        }
-      },
-      "cover_details": {
-        "title": "Redőny módosítása ({channel}. csatorna)",
-        "data": {
-          "name": "Név",
-          "device_class": "Típus",
-          "supported_features": "Támogatott funkciók",
-          "ventilation_position": "Szellőztető pozíció",
-          "intermediate_position": "Köztes pozíció",
-          "tilt_step": "Lamella léptetés ideje"
-        },
-        "data_description": {
-          "ventilation_position": "A beprogramozott szellőztető/lamella pozícióhoz mutatott helyzet (%); a pozíció csúszka is ezt használja. A vevő csak azt jelzi, hogy ott van, azt nem, hogy hol.",
-          "intermediate_position": "A beprogramozott köztes pozícióhoz mutatott helyzet (%); a pozíció csúszka is ezt használja.",
-          "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához."
-        }
-      },
-      "remove_covers": {
-        "title": "Redőnyök eltávolítása",
-        "description": "A kiválasztott redőnyök entitásai törlődnek. A csoportokban a többi redőny megmarad.",
-        "data": {
-          "channels": "Redőnyök"
-        }
-      },
-      "add_group": {
-        "title": "Elero csoport hozzáadása",
-        "description": "Az Elero csoport egyetlen rádióparancsot küld az összes kiválasztott csatornának, így a redőnyök egyszerre mozognak. Kísérleti: egyes vevők nem reagálnak megbízhatóan a csoportparancsokra.",
-        "data": {
-          "name": "Név",
-          "channels": "Redőnyök",
-          "supported_features": "Támogatott funkciók"
-        }
-      },
-      "edit_group": {
-        "title": "Elero csoport módosítása",
-        "data": {
-          "id": "Csoport"
-        }
-      },
-      "group_details": {
-        "title": "Elero csoport módosítása",
-        "data": {
-          "name": "Név",
-          "channels": "Redőnyök",
-          "supported_features": "Támogatott funkciók"
-        }
-      },
-      "remove_groups": {
-        "title": "Elero csoportok eltávolítása",
-        "data": {
-          "groups": "Csoportok"
-        }
-      },
-      "add_light": {
-        "title": "Lámpa hozzáadása",
-        "description": "Lámpa az Elero kapcsoló vagy dimmelő vevője (pl. világításkapcsoló vagy dimmer aktor). A bekapcsolás rövid gombnyomásként FEL parancsot küld, a kikapcsolás STOP parancsot. Valódi eszközzel még nem teszteltük, kérlek, írd meg a tapasztalataidat.",
-        "data": {
-          "name": "Név",
-          "channel": "Csatorna",
-          "dimmable": "Dimmelhető"
-        },
-        "data_description": {
-          "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket."
-        }
-      },
-      "edit_light": {
-        "title": "Lámpa módosítása",
-        "data": {
-          "channel": "Lámpa"
-        }
-      },
-      "light_details": {
-        "title": "Lámpa módosítása ({channel}. csatorna)",
-        "data": {
-          "name": "Név",
-          "dimmable": "Dimmelhető"
-        },
-        "data_description": {
-          "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket."
-        }
-      },
-      "remove_lights": {
-        "title": "Lámpák eltávolítása",
-        "description": "A kiválasztott lámpák entitásai törlődnek.",
-        "data": {
-          "lights": "Lámpák"
-        }
-      },
-      "polling": {
         "title": "Lekérdezési időköz",
         "description": "Milyen gyakran kérdezzük le minden vevő állapotát. Minden lekérdezés egy rádiótávirat; a mozgó vevőket amúgy is 2 másodpercenként lekérdezzük, így a hosszabb időköz csak a távirányítóval végzett változások megjelenését késlelteti.",
         "data": {
           "scan_interval": "Lekérdezési időköz"
         }
       }
+    }
+  },
+  "config_subentries": {
+    "cover": {
+      "entry_type": "Redőny",
+      "initiate_flow": {
+        "user": "Redőny hozzáadása",
+        "reconfigure": "Redőny módosítása"
+      },
+      "step": {
+        "user": {
+          "title": "Redőny hozzáadása",
+          "data": {
+            "name": "Név",
+            "channel": "Csatorna",
+            "device_class": "Típus",
+            "supported_features": "Támogatott funkciók",
+            "ventilation_position": "Szellőztető pozíció",
+            "intermediate_position": "Köztes pozíció",
+            "tilt_step": "Lamella léptetés ideje"
+          },
+          "data_description": {
+            "ventilation_position": "A beprogramozott szellőztető/lamella pozícióhoz mutatott helyzet (%); a pozíció és a dőlésszög csúszka is ezt használja. A vevő csak azt jelzi, hogy ott van, azt nem, hogy hol.",
+            "intermediate_position": "A beprogramozott köztes pozícióhoz mutatott helyzet (%); a pozíció és a dőlésszög csúszka is ezt használja.",
+            "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához."
+          }
+        },
+        "reconfigure": {
+          "title": "Redőny módosítása ({channel}. csatorna)",
+          "data": {
+            "name": "Név",
+            "device_class": "Típus",
+            "supported_features": "Támogatott funkciók",
+            "ventilation_position": "Szellőztető pozíció",
+            "intermediate_position": "Köztes pozíció",
+            "tilt_step": "Lamella léptetés ideje"
+          },
+          "data_description": {
+            "ventilation_position": "A beprogramozott szellőztető/lamella pozícióhoz mutatott helyzet (%); a pozíció és a dőlésszög csúszka is ezt használja. A vevő csak azt jelzi, hogy ott van, azt nem, hogy hol.",
+            "intermediate_position": "A beprogramozott köztes pozícióhoz mutatott helyzet (%); a pozíció és a dőlésszög csúszka is ezt használja.",
+            "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához."
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "Ennek az adónak már minden csatornája foglalt.",
+        "reconfigure_successful": "A beállítások mentve."
+      }
     },
-    "error": {
-      "select_two_channels": "Válassz ki legalább két redőnyt."
+    "group": {
+      "entry_type": "Elero csoport",
+      "initiate_flow": {
+        "user": "Elero csoport hozzáadása",
+        "reconfigure": "Elero csoport módosítása"
+      },
+      "step": {
+        "user": {
+          "title": "Elero csoport hozzáadása",
+          "description": "Az Elero csoport egyetlen rádióparancsot küld az összes kiválasztott csatornának, így a redőnyök egyszerre mozognak. Kísérleti: egyes vevők nem reagálnak megbízhatóan a csoportparancsokra.",
+          "data": {
+            "name": "Név",
+            "channels": "Redőnyök",
+            "supported_features": "Támogatott funkciók"
+          }
+        },
+        "reconfigure": {
+          "title": "Elero csoport módosítása",
+          "data": {
+            "name": "Név",
+            "channels": "Redőnyök",
+            "supported_features": "Támogatott funkciók"
+          }
+        }
+      },
+      "error": {
+        "select_two_channels": "Válassz ki legalább két redőnyt."
+      },
+      "abort": {
+        "not_enough_covers": "Egy Elero csoporthoz legalább két redőny kell. Előbb adjon hozzá redőnyöket.",
+        "reconfigure_successful": "A beállítások mentve."
+      }
     },
-    "abort": {
-      "no_free_channels": "Ennek az adónak már minden csatornája foglalt."
+    "light": {
+      "entry_type": "Lámpa",
+      "initiate_flow": {
+        "user": "Lámpa hozzáadása",
+        "reconfigure": "Lámpa módosítása"
+      },
+      "step": {
+        "user": {
+          "title": "Lámpa hozzáadása",
+          "description": "Lámpa az Elero kapcsoló vagy dimmelő vevője (pl. világításkapcsoló vagy dimmer aktor). A bekapcsolás rövid gombnyomásként FEL parancsot küld, a kikapcsolás STOP parancsot. Valódi eszközzel még nem teszteltük, kérlek, írd meg a tapasztalataidat.",
+          "data": {
+            "name": "Név",
+            "channel": "Csatorna",
+            "dimmable": "Dimmelhető"
+          },
+          "data_description": {
+            "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket."
+          }
+        },
+        "reconfigure": {
+          "title": "Lámpa módosítása ({channel}. csatorna)",
+          "data": {
+            "name": "Név",
+            "dimmable": "Dimmelhető"
+          },
+          "data_description": {
+            "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket."
+          }
+        }
+      },
+      "abort": {
+        "no_free_channels": "Ennek az adónak már minden csatornája foglalt.",
+        "reconfigure_successful": "A beállítások mentve."
+      }
     }
   },
   "selector": {

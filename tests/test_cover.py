@@ -137,6 +137,20 @@ def test_tilt_to_payload() -> None:
     assert tilt_to_payload(51) == PAYLOAD_INTERMEDIATE_POS
 
 
+@pytest.mark.parametrize(
+    ("tilt", "payload"),
+    [
+        (0, PAYLOAD_INTERMEDIATE_POS),
+        (65, PAYLOAD_INTERMEDIATE_POS),
+        (66, PAYLOAD_VENTILATION_POS_TILTING),
+        (100, PAYLOAD_VENTILATION_POS_TILTING),
+    ],
+)
+def test_tilt_to_payload_custom(tilt: int, payload: int) -> None:
+    """The closer of the two positions (ventilation 90%, intermediate 40%)."""
+    assert tilt_to_payload(tilt, 90, 40) == payload
+
+
 def test_state_before_first_response(stick: FakeStick) -> None:
     """The state can be written before the receiver has answered."""
     transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
@@ -479,7 +493,11 @@ async def test_group_unique_id(
     await _setup(hass, group_entry)
     entity = entity_registry.async_get(GROUP)
     assert entity.unique_id == f"{SERIAL_NUMBER}_group_{GROUP_ID}"
-    assert entity.config_subentry_id is None
+    # The group entity belongs to the group subentry.
+    group = next(
+        sub for sub in group_entry.subentries.values() if sub.subentry_type == "group"
+    )
+    assert entity.config_subentry_id == group.subentry_id
 
 
 async def test_legacy_platform_creates_no_entities(
@@ -539,8 +557,8 @@ def _custom_cover(channel: int = 1, name: str = "Living room") -> dict:
 @pytest.mark.parametrize(
     ("status", "position", "tilt"),
     [
-        (STATUS_TILT, 90, 25),
-        (STATUS_INTERMEDIATE, 40, 75),
+        (STATUS_TILT, 90, 90),
+        (STATUS_INTERMEDIATE, 40, 40),
         (STATUS_TOP, 100, 50),
         (STATUS_BOTTOM, 0, 50),
     ],
@@ -548,7 +566,10 @@ def _custom_cover(channel: int = 1, name: str = "Living room") -> dict:
 async def test_custom_positions_shown(
     hass: HomeAssistant, stick: FakeStick, status: int, position: int, tilt: int
 ) -> None:
-    """The cover shows its own ventilation/intermediate position."""
+    """The cover shows its own ventilation/intermediate position.
+
+    The tilt position uses them too.
+    """
     stick.status[1] = status
     await _setup(hass, elero_entry([_custom_cover()]))
     state = hass.states.get(LIVING_ROOM)
@@ -569,6 +590,27 @@ async def test_custom_positions_set_position(
     )
     assert stick.sent == [((1,), PAYLOAD_VENTILATION_POS_TILTING)]
     assert hass.states.get(LIVING_ROOM).attributes[ATTR_CURRENT_POSITION] == 90
+
+
+async def test_custom_positions_set_tilt_position(
+    hass: HomeAssistant, stick: FakeStick
+) -> None:
+    """The tilt slider calls up the closer of the cover's own positions."""
+    cover = _custom_cover()
+    cover["supported_features"] = [
+        *cover["supported_features"],
+        "set_tilt_position",
+    ]
+    await _setup(hass, elero_entry([cover]))
+    stick.sent.clear()
+    await hass.services.async_call(
+        COVER_DOMAIN,
+        SERVICE_SET_COVER_TILT_POSITION,
+        {ATTR_ENTITY_ID: LIVING_ROOM, ATTR_TILT_POSITION: 85},
+        blocking=True,
+    )
+    assert stick.sent == [((1,), PAYLOAD_VENTILATION_POS_TILTING)]
+    assert hass.states.get(LIVING_ROOM).attributes[ATTR_CURRENT_TILT_POSITION] == 90
 
 
 async def test_default_positions_without_settings(
