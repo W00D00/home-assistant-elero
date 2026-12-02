@@ -286,6 +286,9 @@
     },
     "cover_not_set_up": {
       "message": "Le volet Elero du canal {channel} n'est pas configuré."
+    },
+    "update_failed": {
+      "message": "Impossible d'interroger l'émetteur Elero {transmitter} : {error}"
     }
   }
 }

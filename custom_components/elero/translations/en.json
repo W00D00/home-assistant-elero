@@ -286,6 +286,9 @@
     },
     "cover_not_set_up": {
       "message": "The Elero cover on channel {channel} is not set up."
+    },
+    "update_failed": {
+      "message": "Could not poll the Elero transmitter {transmitter}: {error}"
     }
   }
 }

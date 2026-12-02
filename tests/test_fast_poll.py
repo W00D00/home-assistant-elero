@@ -135,7 +135,7 @@ async def test_fast_polling_is_limited(
 ) -> None:
     """A receiver stuck in moving falls back to the normal polling."""
     await _setup(hass, config_entry)
-    with patch("custom_components.elero.cover.FAST_POLL_MAX", 3):
+    with patch("custom_components.elero.coordinator.FAST_POLL_MAX", 3):
         await hass.services.async_call(
             COVER_DOMAIN,
             SERVICE_OPEN_COVER,

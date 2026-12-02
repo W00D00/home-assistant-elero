@@ -51,6 +51,16 @@ async def test_diagnostics(
         "elero_state": "top position stop",
     }
     assert result["covers"]["2"]["elero_state"] == "bottom position stop"
+    assert result["polling"] == {
+        "interval_seconds": 60.0,
+        "last_update_success": True,
+        "last_error": None,
+        "fast_polling_channels": [],
+        "channels": {
+            "1": {"status": "top position stop", "reachable": True},
+            "2": {"status": "bottom position stop", "reachable": True},
+        },
+    }
 
 
 async def test_diagnostics_redacts_remote_address(

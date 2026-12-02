@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     CONF_CHANNEL,
@@ -32,8 +32,8 @@ from .const import (
     button_unique_id,
     cover_unique_id,
     entry_covers,
-    signal_elero_state,
 )
+from .coordinator import EleroCoordinator
 from .cover import EleroCover, cover_device_info
 
 if TYPE_CHECKING:
@@ -90,12 +90,11 @@ async def async_setup_entry(
         )
 
 
-class EleroPositionButton(ButtonEntity):
+class EleroPositionButton(CoordinatorEntity[EleroCoordinator], ButtonEntity):
     """Move a cover into its programmed ventilation or intermediate position."""
 
     entity_description: EleroButtonDescription
     _attr_has_entity_name = True
-    _attr_should_poll = False
 
     def __init__(
         self,
@@ -106,6 +105,7 @@ class EleroPositionButton(ButtonEntity):
         elero_device_class: str,
     ) -> None:
         """Initialize the button."""
+        super().__init__(runtime.coordinator)
         self.entity_description = description
         self._runtime = runtime
         self.channel = channel
@@ -120,26 +120,15 @@ class EleroPositionButton(ButtonEntity):
             cover_name,
             elero_device_class.capitalize(),
         )
-        self._attr_available = False
 
-    async def async_added_to_hass(self) -> None:
-        """Follow the availability of the cover on the same channel."""
-        self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass,
-                signal_elero_state(self._serial_number, self.channel),
-                self._async_update_state,
-            )
-        )
-        # The cover may have answered before this button was added.
-        if (cover := self._runtime.covers.get(self.channel)) is not None:
-            self._async_update_state(cover.elero_state, cover.available)
+    @property
+    def available(self) -> bool:
+        """Return True if the receiver of the cover answers."""
+        return self.coordinator.channel_available(self.channel)
 
-    @callback
-    def _async_update_state(self, _elero_state: str | None, available: bool) -> None:
-        """Take over the availability of the receiver."""
-        self._attr_available = available
-        self.async_write_ha_state()
+    async def async_update(self) -> None:
+        """Poll only the receiver of the cover (homeassistant.update_entity)."""
+        await self.coordinator.async_poll_channel(self.channel)
 
     async def async_press(self) -> None:
         """Send the command of the programmed position."""

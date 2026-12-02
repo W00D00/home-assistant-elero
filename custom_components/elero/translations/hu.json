@@ -286,6 +286,9 @@
     },
     "cover_not_set_up": {
       "message": "A(z) {channel}. csatornán lévő Elero árnyékoló nincs beállítva."
+    },
+    "update_failed": {
+      "message": "Nem sikerült lekérdezni a(z) {transmitter} Elero adót: {error}"
     }
   }
 }

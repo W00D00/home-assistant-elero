@@ -54,6 +54,7 @@ from custom_components.elero.const import (
     CONF_VENTILATION_POSITION,
     DOMAIN,
 )
+from custom_components.elero.coordinator import EleroCoordinator
 from custom_components.elero.cover import (
     EleroCover,
     EleroGroupCover,
@@ -152,12 +153,16 @@ def test_tilt_to_payload_custom(tilt: int, payload: int) -> None:
     assert tilt_to_payload(tilt, 90, 40) == payload
 
 
-def test_state_before_first_response(stick: FakeStick) -> None:
+async def test_state_before_first_response(
+    hass: HomeAssistant, config_entry: MockConfigEntry, stick: FakeStick
+) -> None:
     """The state can be written before the receiver has answered."""
+    config_entry.add_to_hass(hass)
     transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
     transmitter.connect()
-    cover = EleroCover(transmitter, "Cover", 1, "roller shutter", ["up"])
-    group = EleroGroupCover(transmitter, "Group", "g1", [cover], ["up"])
+    coordinator = EleroCoordinator(hass, config_entry, transmitter, [1])
+    cover = EleroCover(coordinator, "Cover", 1, "roller shutter", ["up"])
+    group = EleroGroupCover(coordinator, "Group", "g1", [cover], ["up"])
     for entity in (cover, group):
         assert entity.state is None
         assert entity.is_opening is False

@@ -10,9 +10,9 @@ from homeassistant.components.sensor import (
     SensorEntity,
 )
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
 
 from .const import (
@@ -21,8 +21,8 @@ from .const import (
     DEFAULT_ELERO_DEVICE_CLASS,
     cover_unique_id,
     entry_covers,
-    signal_elero_state,
 )
+from .coordinator import EleroCoordinator
 from .cover import cover_device_info
 from .transmitter import (
     INFO_BLOCKING,
@@ -45,9 +45,9 @@ from .transmitter import (
 )
 
 if TYPE_CHECKING:
-    from . import EleroConfigEntry, EleroRuntimeData
+    from . import EleroConfigEntry
 
-# Read-only entities; the covers poll the receivers.
+# Read-only entities; the coordinator polls the receivers.
 PARALLEL_UPDATES = 0
 
 # Raw Elero state -> sensor option (translated in the translation files).
@@ -79,13 +79,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up one Elero state sensor per cover."""
-    runtime = entry.runtime_data
+    coordinator = entry.runtime_data.coordinator
     for options in entry_covers(entry):
         # The sensor belongs to the subentry and device of its cover.
         async_add_entities(
             [
                 EleroStateSensor(
-                    runtime,
+                    coordinator,
                     options[CONF_NAME],
                     options[CONF_CHANNEL],
                     options.get(CONF_DEVICE_CLASS, DEFAULT_ELERO_DEVICE_CLASS),
@@ -100,7 +100,7 @@ def state_sensor_unique_id(serial_number: str, channel: int) -> str:
     return f"{serial_number}_{channel}_elero_state"
 
 
-class EleroStateSensor(SensorEntity):
+class EleroStateSensor(CoordinatorEntity[EleroCoordinator], SensorEntity):
     """The raw Elero state of a receiver, e.g. the ventilation position.
 
     The Home Assistant cover state only knows open, closed, opening and
@@ -108,51 +108,43 @@ class EleroStateSensor(SensorEntity):
     """
 
     _attr_has_entity_name = True
-    _attr_should_poll = False
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = OPTIONS
     _attr_translation_key = "elero_state"
 
     def __init__(
         self,
-        runtime: EleroRuntimeData,
+        coordinator: EleroCoordinator,
         cover_name: str,
         channel: int,
         elero_device_class: str,
     ) -> None:
         """Initialize the sensor."""
-        transmitter = runtime.transmitter
-        self._runtime = runtime
+        super().__init__(coordinator)
+        transmitter = coordinator.transmitter
         self.channel = channel
-        self._serial_number = transmitter.serial_number
-        self._attr_unique_id = state_sensor_unique_id(self._serial_number, channel)
+        serial_number = transmitter.serial_number
+        self._attr_unique_id = state_sensor_unique_id(serial_number, channel)
         self.entity_id = f"{SENSOR_DOMAIN}.{slugify(cover_name)}_elero_state"
         # Same device as the cover, so the name reads "<cover> Elero state".
         self._attr_device_info = cover_device_info(
             transmitter,
-            cover_unique_id(self._serial_number, channel),
+            cover_unique_id(serial_number, channel),
             cover_name,
             elero_device_class.capitalize(),
         )
-        self._attr_available = False
 
-    async def async_added_to_hass(self) -> None:
-        """Follow the state reports of the cover on the same channel."""
-        self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass,
-                signal_elero_state(self._serial_number, self.channel),
-                self._async_update_state,
-            )
-        )
-        # The cover may have answered before this sensor was added.
-        if (cover := self._runtime.covers.get(self.channel)) is not None:
-            self._async_update_state(cover.elero_state, cover.available)
+    @property
+    def available(self) -> bool:
+        """Return True if the receiver answers."""
+        return self.coordinator.channel_available(self.channel)
 
-    @callback
-    def _async_update_state(self, elero_state: str | None, available: bool) -> None:
-        """Take over a new state of the receiver."""
-        self._attr_available = available
-        if elero_state is not None:
-            self._attr_native_value = STATE_OPTIONS.get(elero_state)
-        self.async_write_ha_state()
+    @property
+    def native_value(self) -> str | None:
+        """Return the last reported state."""
+        status = self.coordinator.status(self.channel)
+        return STATE_OPTIONS.get(status) if status is not None else None
+
+    async def async_update(self) -> None:
+        """Poll only this receiver (homeassistant.update_entity)."""
+        await self.coordinator.async_poll_channel(self.channel)

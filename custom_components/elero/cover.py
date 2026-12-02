@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -23,19 +22,12 @@ from homeassistant.const import (
     CONF_NAME,
     EVENT_STATE_CHANGED,
 )
-from homeassistant.core import (
-    CALLBACK_TYPE,
-    Event,
-    EventStateChangedData,
-    HomeAssistant,
-    callback,
-)
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.dispatcher import dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
 
 from .const import (
@@ -59,15 +51,14 @@ from .const import (
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
     MIN_CHANNEL,
-    SCAN_INTERVAL_SECONDS,
     SUPPORTED_FEATURES,
     cover_unique_id,
     entry_covers,
     entry_groups,
     group_unique_id,
     receiver_device_info,
-    signal_elero_state,
 )
+from .coordinator import EleroCoordinator
 from .transmitter import (
     INFO_BLOCKING,
     INFO_BOTTOM_POS_STOP_WICH_INT_POS,
@@ -101,13 +92,6 @@ _LOGGER = logging.getLogger(__name__)
 # priority (commands before status queries). Home Assistant's own queue would
 # put a command behind every waiting status query, so it is turned off.
 PARALLEL_UPDATES = 0
-
-# While a receiver moves, it is polled this often instead of every scan
-# interval, so the end position shows up within seconds.
-FAST_POLL_INTERVAL = timedelta(seconds=2)
-# A full run takes well under a minute. A receiver that still reports moving
-# after this many fast polls is left to the normal polling.
-FAST_POLL_MAX = 60
 
 # Position slider values. The ventilation and intermediate positions are
 # the defaults; each cover can set its own (see _with_positions).
@@ -176,9 +160,6 @@ STATE_MAP: dict[str, tuple[bool | None, bool, bool, int | None, int | None]] = {
 }
 
 ERROR_STATES = (INFO_BLOCKING, INFO_OVERHEATED, INFO_TIMEOUT)
-MOVING_STATES = frozenset(
-    {INFO_START_TO_MOVE_UP, INFO_MOVING_UP, INFO_START_TO_MOVE_DOWN, INFO_MOVING_DOWN}
-)
 
 # Optimistic state after a command:
 # payload -> (closed, opening, closing, position, tilt position).
@@ -322,11 +303,11 @@ async def async_setup_entry(
 ) -> None:
     """Set up the Elero covers of a transmitter."""
     runtime = entry.runtime_data
-    transmitter = runtime.transmitter
+    coordinator = runtime.coordinator
 
     for options in entry_covers(entry):
         cover = EleroCover(
-            transmitter,
+            coordinator,
             name=options[CONF_NAME],
             channel=options[CONF_CHANNEL],
             elero_device_class=options.get(
@@ -360,7 +341,7 @@ async def async_setup_entry(
         async_add_entities(
             [
                 EleroGroupCover(
-                    transmitter,
+                    coordinator,
                     name=options[CONF_NAME],
                     group_id=options[CONF_GROUP_ID],
                     members=members,
@@ -369,42 +350,6 @@ async def async_setup_entry(
             ],
             config_subentry_id=options[CONF_SUBENTRY_ID],
         )
-    _async_start_polling(hass, entry, list(runtime.covers.values()))
-
-
-@callback
-def _async_start_polling(
-    hass: HomeAssistant, entry: EleroConfigEntry, covers: list[EleroCover]
-) -> None:
-    """Poll all covers of the transmitter one after another in one cycle.
-
-    One timer per transmitter instead of one per cover, so the polls do not
-    pile up on the one serial line and the radio traffic stays low.
-    """
-    interval = timedelta(seconds=SCAN_INTERVAL_SECONDS)
-    running = False
-
-    async def _async_poll(_now: datetime) -> None:
-        nonlocal running
-        if running:
-            return
-        running = True
-        try:
-            for cover in covers:
-                if cover.hass is not None and cover.entity_id is not None:
-                    await cover.async_update_ha_state(force_refresh=True)
-        finally:
-            running = False
-
-    entry.async_on_unload(
-        async_track_time_interval(
-            hass,
-            _async_poll,
-            interval,
-            name=f"Elero transmitter {entry.title} polling",
-            cancel_on_shutdown=True,
-        )
-    )
 
 
 def entity_id_for(name: str) -> str:
@@ -426,23 +371,63 @@ def cover_device_info(
 class _EleroCommands(CoverEntity):
     """Cover services mapped to Elero commands.
 
-    The command is sent in the executor and the state is written right
-    after it. The receivers are polled 2 seconds after a command, and every
-    2 seconds while they move (see EleroCover.request_fast_poll).
+    The optimistic state is written before the command is sent; the answer
+    of the receiver replaces it. The receivers are polled 2 seconds after a
+    command, and every 2 seconds while they move (see EleroCoordinator).
     """
 
     _ventilation_position = DEFAULT_VENTILATION_POSITION
     _intermediate_position = DEFAULT_INTERMEDIATE_POSITION
     _tilt_step = DEFAULT_TILT_STEP
+    _transmitter: EleroTransmitter
+    _elero_coordinator: EleroCoordinator
 
-    def _send(self, payload: int) -> None:
+    @property
+    def _command_channels(self) -> list[int]:
+        raise NotImplementedError
+
+    def apply_command_state(self, payload: int) -> None:
+        raise NotImplementedError
+
+    @callback
+    def _async_write_states(self) -> None:
         raise NotImplementedError
 
     async def _async_send(self, payload: int) -> None:
+        """Send a command to the channels of the entity.
+
+        Answers of the receivers arrive on the event loop before the command
+        returns, so they replace the optimistic state.
+        """
+        coordinator = self._elero_coordinator
+        channels = self._command_channels
+        self.apply_command_state(payload)
         try:
-            await self.hass.async_add_executor_job(self._send, payload)
+            await self.hass.async_add_executor_job(
+                self._transmitter.send, channels, payload
+            )
+        except EleroError as err:
+            coordinator.async_process_responses()
+            for channel in channels:
+                coordinator.async_set_unreachable(channel, err)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={
+                    "transmitter": self._transmitter.serial_number,
+                    "error": str(err),
+                },
+            ) from err
+        else:
+            coordinator.async_process_responses()
+            # The answer to a command may still show the old state, and real
+            # sticks do not confirm group telegrams, so the receivers are
+            # polled shortly after every command with a fresh fast poll
+            # budget, and as long as they report moving.
+            for channel in channels:
+                coordinator.async_request_fast_poll(channel, moving=True, restart=True)
         finally:
-            self.async_write_ha_state()
+            self._async_write_states()
 
     async def async_open_cover(self, **kwargs: Any) -> None:
         """Open the cover."""
@@ -506,16 +491,14 @@ class _EleroCommands(CoverEntity):
         await self._async_send(PAYLOAD_STOP)
 
 
-class EleroCover(_EleroCommands):
+class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands):
     """Representation of an Elero cover on one transmitter channel."""
 
     _attr_has_entity_name = True
-    # Polled by the shared cycle of the transmitter (see _async_start_polling).
-    _attr_should_poll = False
 
     def __init__(
         self,
-        transmitter: EleroTransmitter,
+        coordinator: EleroCoordinator,
         name: str,
         channel: int,
         elero_device_class: str,
@@ -525,6 +508,9 @@ class EleroCover(_EleroCommands):
         tilt_step: int = DEFAULT_TILT_STEP,
     ) -> None:
         """Initialize the cover."""
+        super().__init__(coordinator)
+        transmitter = coordinator.transmitter
+        self._elero_coordinator = coordinator
         self._transmitter = transmitter
         self.channel = channel
         self._ventilation_position = ventilation_position
@@ -549,160 +535,67 @@ class EleroCover(_EleroCommands):
         self._attr_device_info = cover_device_info(
             transmitter, self._attr_unique_id, name, elero_device_class.capitalize()
         )
-        transmitter.register_channel(channel, self.response_handler)
-        self._reachable = True
         self._attr_extra_state_attributes = {ATTR_CHANNELS: [channel]}
-        self._elero_state: str | None = None
-        self._fast_poll_cancel: CALLBACK_TYPE | None = None
-        self._fast_polls_left = FAST_POLL_MAX
-        self._removed = False
+        # The response last taken over (ChannelState.serial).
+        self._seen_serial = 0
         # CoverEntity has no defaults for these; the state is written before
         # the first response of the receiver arrives.
         self._set_unknown()
+        self._take_over_response()
 
-    async def async_added_to_hass(self) -> None:
-        """Poll the initial state in the background.
-
-        Not done with update_before_add, as polling all channels of a slow
-        stick would delay the platform setup.
-        """
-        self.async_schedule_update_ha_state(force_refresh=True)
-
-    async def async_will_remove_from_hass(self) -> None:
-        """Unregister the channel callback and stop fast polling."""
-        self._removed = True
-        if self._fast_poll_cancel is not None:
-            self._fast_poll_cancel()
-            self._fast_poll_cancel = None
-        self._transmitter.unregister_channel(self.channel)
-
-    def request_fast_poll(self, moving: bool, restart: bool = False) -> None:
-        """Poll again soon while the receiver moves.
-
-        Called from the executor thread. A command restarts fast polling; a
-        response keeps it going while the receiver reports moving.
-        """
-        if self.hass is not None:
-            self.hass.loop.call_soon_threadsafe(
-                self._async_request_fast_poll, moving, restart
-            )
+    @property
+    def _command_channels(self) -> list[int]:
+        return [self.channel]
 
     @callback
-    def _async_request_fast_poll(self, moving: bool, restart: bool) -> None:
-        if restart or not moving:
-            self._fast_polls_left = FAST_POLL_MAX
-        if (
-            not moving
-            or self._removed
-            or self._fast_poll_cancel is not None
-            or self._fast_polls_left <= 0
-        ):
-            return
-        self._fast_poll_cancel = async_call_later(
-            self.hass, FAST_POLL_INTERVAL, self._async_fast_poll
-        )
-
-    @callback
-    def _async_fast_poll(self, _now: datetime) -> None:
-        self._fast_poll_cancel = None
-        self._fast_polls_left -= 1
-        if not self._removed:
-            self.async_schedule_update_ha_state(force_refresh=True)
+    def _async_write_states(self) -> None:
+        self.async_write_ha_state()
 
     @property
     def elero_state(self) -> str | None:
         """Return the last raw Elero state."""
-        return self._elero_state
+        return self.coordinator.status(self.channel)
 
     @property
     def available(self) -> bool:
         """Return True if the channel is taught and the receiver answers."""
-        return (
-            self._reachable
-            and self._transmitter.connected
-            and self.channel in self._transmitter.learned_channels
-        )
+        return self.coordinator.channel_available(self.channel)
 
-    def update(self) -> None:
-        """Poll the state of the receiver."""
-        try:
-            if not self._transmitter.learned_channels:
-                # The check at connect failed, e.g. the stick was busy.
-                self._transmitter.check()
-            if self.channel not in self._transmitter.learned_channels:
-                # Not taught to the stick (see the repair issue): a query
-                # would only block the serial line until it times out.
-                self._notify_state()
-                return
-            self._transmitter.info(self.channel)
-        except EleroError as err:
-            self.mark_unreachable(err)
-        else:
-            self._set_reachable()
-        self._notify_state()
+    async def async_update(self) -> None:
+        """Poll only this receiver (homeassistant.update_entity)."""
+        await self.coordinator.async_poll_channel(self.channel)
 
-    def _notify_state(self) -> None:
-        """Pass the raw state and availability on to the state sensor.
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Take over a new response of the receiver."""
+        self._take_over_response()
+        self.async_write_ha_state()
 
-        Called from the executor thread.
+    def _take_over_response(self) -> None:
+        """Set the state from the last response, if it is a new one.
+
+        Updates of other channels leave the (optimistic) state alone.
         """
-        if self.hass is not None:
-            dispatcher_send(
-                self.hass,
-                signal_elero_state(self._transmitter.serial_number, self.channel),
-                self._elero_state,
-                self.available,
-            )
-
-    def _send(self, payload: int) -> None:
-        """Apply the optimistic state and send a command.
-
-        The optimistic state is set first, so the real response of the
-        receiver (dispatched during send) wins.
-        """
-        self.apply_command_state(payload)
-        try:
-            self._transmitter.send([self.channel], payload)
-        except EleroError as err:
-            self.mark_unreachable(err)
-            self.schedule_update_ha_state()
-            self._notify_state()
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="communication_error",
-                translation_placeholders={
-                    "transmitter": self._transmitter.serial_number,
-                    "error": str(err),
-                },
-            ) from err
-        # The answer to a command may still show the old state, so the
-        # receiver is polled shortly after every command with a fresh fast
-        # poll budget, and as long as it reports moving.
-        self.request_fast_poll(moving=True, restart=True)
-
-    def mark_unreachable(self, err: Exception) -> None:
-        """Mark the receiver as not answering until the next successful poll.
-
-        Logged once when it becomes unavailable, not on every failed poll.
-        """
-        if self._reachable:
-            _LOGGER.info(
-                "Elero receiver on channel %s of transmitter '%s' is unavailable: %s",
-                self.channel,
+        state = self.coordinator.data.get(self.channel)
+        if state is None or state.serial == self._seen_serial:
+            return
+        self._seen_serial = state.serial
+        status = state.status
+        self._attr_extra_state_attributes = {
+            ATTR_CHANNELS: [self.channel],
+            ATTR_ELERO_STATE: status,
+        }
+        if status in self._state_map:
+            self._set_state(self._state_map[status])
+            return
+        self._set_unknown()
+        if status in ERROR_STATES:
+            _LOGGER.error(
+                "Transmitter '%s' ch %s: error response '%s'",
                 self._transmitter.serial_number,
-                err,
-            )
-        self._reachable = False
-
-    def _set_reachable(self) -> None:
-        """Mark the receiver as answering; logged once when it is back."""
-        if not self._reachable:
-            _LOGGER.info(
-                "Elero receiver on channel %s of transmitter '%s' is available again",
                 self.channel,
-                self._transmitter.serial_number,
+                status,
             )
-        self._reachable = True
 
     def apply_command_state(self, payload: int) -> None:
         """Set the optimistic state after a command."""
@@ -725,34 +618,6 @@ class EleroCover(_EleroCommands):
         self._attr_current_cover_position = None
         self._attr_current_cover_tilt_position = None
 
-    def response_handler(self, response: dict[str, Any]) -> None:
-        """Handle a response of the transmitter for this channel.
-
-        Called from the executor thread that sent the command.
-        """
-        status = response["status"]
-        self._elero_state = status
-        self._attr_extra_state_attributes = {
-            ATTR_CHANNELS: [self.channel],
-            ATTR_ELERO_STATE: status,
-        }
-        if status in self._state_map:
-            self._set_state(self._state_map[status])
-        else:
-            self._set_unknown()
-            if status in ERROR_STATES:
-                _LOGGER.error(
-                    "Transmitter '%s' ch %s: error response '%s'",
-                    self._transmitter.serial_number,
-                    self.channel,
-                    status,
-                )
-        # Responses to group commands arrive outside of this entity's update.
-        if self.hass is not None and self.entity_id is not None:
-            self.schedule_update_ha_state()
-        self._notify_state()
-        self.request_fast_poll(moving=status in MOVING_STATES)
-
 
 class EleroGroupCover(_EleroCommands):
     """Several Elero channels controlled with one radio telegram.
@@ -767,13 +632,15 @@ class EleroGroupCover(_EleroCommands):
 
     def __init__(
         self,
-        transmitter: EleroTransmitter,
+        coordinator: EleroCoordinator,
         name: str,
         group_id: str,
         members: list[EleroCover],
         supported_features: list[str],
     ) -> None:
         """Initialize the group."""
+        transmitter = coordinator.transmitter
+        self._elero_coordinator = coordinator
         self._transmitter = transmitter
         self._members = members
         self.channels = sorted(member.channel for member in members)
@@ -844,29 +711,18 @@ class EleroGroupCover(_EleroCommands):
             round(sum(tilts) / len(tilts)) if tilts else None
         )
 
-    def _send(self, payload: int) -> None:
-        """Send one command to all member channels."""
+    @property
+    def _command_channels(self) -> list[int]:
+        return self.channels
+
+    def apply_command_state(self, payload: int) -> None:
+        """Set the optimistic state of all members."""
         for member in self._members:
             member.apply_command_state(payload)
-        try:
-            self._transmitter.send(self.channels, payload)
-        except EleroError as err:
-            for member in self._members:
-                member.mark_unreachable(err)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="communication_error",
-                translation_placeholders={
-                    "transmitter": self._transmitter.serial_number,
-                    "error": str(err),
-                },
-            ) from err
-        else:
-            # Real sticks do not confirm group telegrams, so the members
-            # poll until they report their end position.
-            for member in self._members:
-                member.request_fast_poll(moving=True, restart=True)
-        finally:
-            for member in self._members:
-                if member.hass is not None and member.entity_id is not None:
-                    member.schedule_update_ha_state()
+
+    @callback
+    def _async_write_states(self) -> None:
+        """Write the member states; the group follows them."""
+        for member in self._members:
+            if member.hass is not None and member.entity_id is not None:
+                member.async_write_ha_state()

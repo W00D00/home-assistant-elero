@@ -210,7 +210,9 @@ set in an earlier version is removed automatically when upgrading.
 
 Why polling is needed: Elero receivers never report a change on their own. The
 stick only answers when it is asked, so the integration asks every receiver of a
-transmitter for its state, one after another, once per interval. Every question is
+transmitter for its state, one after another, once per interval. Covers and
+lights of a transmitter are asked in the same cycle, in channel order; channels
+not taught to the stick are skipped. Every question is
 a radio telegram, and the Elero radio is designed for a few telegrams per hour per
 receiver, so 60 seconds is a balance between quick updates and radio traffic.
 
@@ -219,8 +221,15 @@ i.e. a cover moved with a hand-held remote, a wall switch or the motor's own
 timer. Those show up at the next poll. Commands sent from Home Assistant are
 followed right away by the fast polling described below, whatever the interval is.
 
+How it is built: since 4.12.0 the polling uses Home Assistant's standard
+`DataUpdateCoordinator`, one per transmitter, as the developer guidelines
+recommend for polling integrations. Every cover, light, *Elero state* sensor and
+position button reads the last answer of its receiver from it. For you nothing
+changes: same interval, same fast polling, same order of commands and queries.
+
 If you need a cover polled at other times, call the `homeassistant.update_entity`
-action from an automation, as Home Assistant recommends:
+action from an automation, as Home Assistant recommends. It asks only the
+receiver of that entity, not the whole transmitter:
 
 ```yaml
 automation:
@@ -549,7 +558,12 @@ bytes, the answer and the attempt number.
 
 When a cover or light stops answering, one line is written to the log at *info*
 level ("... is unavailable: ..."), and one more when it answers again ("... is
-available again"); failed polls in between are not logged again. A command that
+available again"); failed polls in between are not logged again. If **no**
+receiver of a transmitter answers in a whole poll cycle (e.g. the stick hangs or
+the ser2net connection is gone), all its entities become unavailable and Home
+Assistant logs one error ("Error fetching elero transmitter ... data: Could not
+poll the Elero transmitter ..."), and one info line when the next cycle works
+again ("Fetching elero transmitter ... data recovered"). A command that
 cannot be sent shows a translated error message in the Home Assistant UI.
 
 ### Diagnostics
@@ -557,8 +571,10 @@ cannot be sent shows a translated error message in the Home Assistant UI.
 For a bug report, download the diagnostics of the transmitter: *Settings →
 Devices & services → Elero → ⋮ → Download diagnostics*. The file contains the
 settings of the transmitter and of its covers, groups and lights, the channels
-taught to the stick, the channels missing on it, and the last state and
-availability of every cover. The network address of a remote (ser2net)
+taught to the stick, the channels missing on it, the last state and
+availability of every cover, and the polling: interval, whether the last cycle
+worked (and its error), the channels being polled fast right now and the last
+answer of every channel. The network address of a remote (ser2net)
 transmitter is replaced by `**REDACTED**`. Please attach this file to the issue.
 
 ### Channels not taught to the stick
@@ -655,9 +671,9 @@ not repeated.
 The state comes from the receiver: *switching device switched on*, the
 intermediate position (maximum brightness) and the ventilation position (minimum
 brightness) mean **on**, *switching device switched off* means **off**. Any other
-answer leaves the state as it was. Lights are polled with the same
-[polling interval](#4-polling-interval) as the covers, in a cycle of their own,
-and answer every command with their new state.
+answer leaves the state as it was. Lights are polled in the same cycle and with
+the same [polling interval](#4-polling-interval) as the covers, and answer every
+command with their new state.
 
 ## Limitations
 
@@ -881,7 +897,8 @@ Thanks to everyone who has contributed to this integration:
 - [markoberholzer-es](https://github.com/markoberholzer-es) (Mark Oberholzer):
   [home-assistant-elero-async](https://github.com/W00D00/home-assistant-elero-async),
   the source of the fast polling while a cover moves, of one polling cycle per
-  transmitter, of the command priority and of the French translation
+  transmitter (a coordinator per stick, version 4.12.0), of the command priority
+  and of the French translation
 - [BayerSe](https://github.com/BayerSe): longer polling interval
 - Aleardo, pazzotranquillo and smhswiss (users of the
   [Home Assistant community forum](https://community.home-assistant.io/t/elero-usb-transmitter-to-control-elero-and-weinor-products/52740)):

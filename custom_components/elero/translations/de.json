@@ -286,6 +286,9 @@
     },
     "cover_not_set_up": {
       "message": "Der Elero-Rollladen auf Kanal {channel} ist nicht eingerichtet."
+    },
+    "update_failed": {
+      "message": "Der Elero-Sender {transmitter} konnte nicht abgefragt werden: {error}"
     }
   }
 }
