@@ -578,7 +578,7 @@ class EleroTransmitter:
                         self._serial.reset_input_buffer()
                         self._serial.write(bytes_data)
                         ser_resp = self._serial.read(resp_length)
-                    except serial.SerialException, OSError:
+                    except (serial.SerialException, OSError):
                         # Reconnect while holding the lock, then retry.
                         self.init_serial_port()
                         raise

@@ -667,8 +667,9 @@ async def _assert_migrated_to_subentries(
     device_registry = dr.async_get(hass)
     entity_registry = er.async_get(hass)
     assert entry.version == 3
-    # Only the polling interval stays in the options.
-    assert entry.options == {"scan_interval": 90}
+    assert entry.minor_version == 2
+    # The polling interval is no longer an option (4.11.0).
+    assert entry.options == {}
     subs = {sub.title: sub for sub in entry.subentries.values()}
     assert set(subs) == {"Living room", "Kitchen", "Ground floor", "Terrace"}
     living_room = subs["Living room"]

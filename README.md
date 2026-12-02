@@ -14,7 +14,8 @@ rolling doors.
 - Optional buttons per cover for the ventilation and intermediate positions, for
   dashboards and voice assistants ([Position buttons](#position-buttons))
 - Experimental: Elero switching and dimming receivers as lights ([Lights](#lights-experimental))
-- Fast state updates while a cover moves, adjustable polling interval
+- Fast state updates while a cover moves
+- Diagnostics download for bug reports ([Diagnostics](#diagnostics))
 - Several sticks, so more than 15 channels
 - Automatic import of an existing YAML configuration from version 3.x
 - English, German, French and Hungarian texts; more languages are easy to add ([Translations](#translations))
@@ -42,7 +43,7 @@ rolling doors.
 
 ## Prerequisites
 
-- Home Assistant 2025.6 or newer.
+- Home Assistant 2025.10 or newer.
 - An Elero Centero Transmitter Stick. The stick is a 15-channel radio transmitter
   with two-way communication between the transmitter and the receivers.
 - At least one receiver must be taught-in into the stick. The teach-in procedure is
@@ -118,7 +119,6 @@ its own:
 | Remove a cover           | ⋮ → *Delete* next to the cover on the Elero page                   |
 | Add / change a group     | *Add Elero group*, ⚙ on the device page of the group               |
 | Add / change a light     | *Add light*, ⚙ on the device page of the light                     |
-| Polling interval         | *Configure* on the transmitter entry                               |
 
 **Add cover** asks for:
 
@@ -202,19 +202,37 @@ is the type of its covers if they all have the same one.
 
 ### 4. Polling interval
 
-*Configure* on the transmitter entry sets how often the state of every receiver is
-asked for: **60 seconds** by default, from 15 seconds to 1 hour (3600 seconds).
+The state of every receiver is asked for every **60 seconds**. Since 4.11.0 this
+is fixed and no longer set under *Configure*: the Home Assistant developer
+guidelines ask integrations to choose a sensible interval themselves instead of
+offering it as a setting (quality scale rule *appropriate-polling*). An interval
+set in an earlier version is removed automatically when upgrading.
 
 Why polling is needed: Elero receivers never report a change on their own. The
 stick only answers when it is asked, so the integration asks every receiver of a
 transmitter for its state, one after another, once per interval. Every question is
 a radio telegram, and the Elero radio is designed for a few telegrams per hour per
-receiver, so do not poll more often than you need.
+receiver, so 60 seconds is a balance between quick updates and radio traffic.
 
 What the interval affects: only changes that Home Assistant does not know about,
 i.e. a cover moved with a hand-held remote, a wall switch or the motor's own
 timer. Those show up at the next poll. Commands sent from Home Assistant are
 followed right away by the fast polling described below, whatever the interval is.
+
+If you need a cover polled at other times, call the `homeassistant.update_entity`
+action from an automation, as Home Assistant recommends:
+
+```yaml
+automation:
+  - alias: "Refresh the living room cover every 15 seconds"
+    triggers:
+      - trigger: time_pattern
+        seconds: "/15"
+    actions:
+      - action: homeassistant.update_entity
+        target:
+          entity_id: cover.living_room
+```
 
 ### 5. Fast polling while a cover moves
 
@@ -529,6 +547,20 @@ For a closer look, enable debug logging (*Settings → Devices & services → El
 ⋮ → Enable debug logging*): every telegram is logged with the command, the raw
 bytes, the answer and the attempt number.
 
+When a cover or light stops answering, one line is written to the log at *info*
+level ("... is unavailable: ..."), and one more when it answers again ("... is
+available again"); failed polls in between are not logged again. A command that
+cannot be sent shows a translated error message in the Home Assistant UI.
+
+### Diagnostics
+
+For a bug report, download the diagnostics of the transmitter: *Settings →
+Devices & services → Elero → ⋮ → Download diagnostics*. The file contains the
+settings of the transmitter and of its covers, groups and lights, the channels
+taught to the stick, the channels missing on it, and the last state and
+availability of every cover. The network address of a remote (ser2net)
+transmitter is replaced by `**REDACTED**`. Please attach this file to the issue.
+
 ### Channels not taught to the stick
 
 Every cover and light uses a channel of the stick, and the receiver must be taught
@@ -678,8 +710,11 @@ options, and the name and area given to a cover device are kept.
 Version 4.10.0 stores every cover, group and light as a config subentry again,
 so its device page has a ⚙ for its settings. Entries of earlier 4.x versions are
 migrated automatically on the first start: devices and entities move to their
-subentry, entity IDs, names, areas and all cover settings are kept, and only the
-polling interval stays under *Configure*.
+subentry, entity IDs, names, areas and all cover settings are kept.
+
+Version 4.11.0 removes the polling interval setting (*Configure*); the interval
+is 60 seconds again for everyone, and a value set before is dropped
+automatically. See [Polling interval](#4-polling-interval).
 
 Version 4.0.0 put all covers and groups on the transmitter device, so their names
 started with *Elero*. From 4.1.0 on every cover and group has its own device again.
@@ -777,14 +812,14 @@ for port in list_ports.comports():
 Please report problems and feature requests in the
 [GitHub issues](https://github.com/W00D00/home-assistant-elero/issues). Add the
 debug log of the integration if you can (*Settings → Devices & services → Elero →
-Enable debug logging*).
+Enable debug logging*) and the [diagnostics](#diagnostics) file.
 
 Pull requests are welcome. For a larger change, please open an issue first so we can
 discuss it. Keep a pull request to one topic, and squash "fix typo" style commits.
 
 ## Translations
 
-The texts of the setup screens, the cover, group and light forms, the *Configure* form, the repair notices and the
+The texts of the setup screens, the cover, group and light forms, the repair notices, the error messages and the
 *Elero state* sensor are translated. Shipped languages: English, German, French
 and Hungarian. Home Assistant picks the language of
 the user's profile; strings that are missing in a translation are shown in English.

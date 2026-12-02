@@ -2,7 +2,7 @@
 name = "home-assistant-elero"
 version = "4.0.0"
 description = "Elero Centero Transmitter Stick integration for Home Assistant"
-requires-python = ">=3.14"
+requires-python = ">=3.13"
 
 [dependency-groups]
 test = [
@@ -18,7 +18,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py313"
 line-length = 88
 
 [tool.ruff.lint]
