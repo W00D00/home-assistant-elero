@@ -2,6 +2,7 @@
 
 Notable changes of each version. Newer versions are on top.
 
+* 4.15.2 - December 2, 2026 - New FAQ section in the README with short answers to common questions (slow commands, untaught channels, ventilation and intermediate positions, ser2net, polling interval, state after using the remote, diagnostics, `elero_state`); no code changes. Nothing to change after upgrading
 * 4.15.1 - December 2, 2026 - The HACS validation in CI now runs with all checks enabled (the integration ships its own brand icon), a requirement for the HACS default repository list; no code changes. Nothing to change after upgrading
 * 4.15.0 - December 2, 2026 - The `elero_state` attribute of covers is deprecated and will be removed in 5.0.0, as the developer guidelines prefer separate entities over state attributes: a repair notice and one info log line point to the *Elero state* sensor of each cover, which shows the same value. The attribute still works in 4.15.0; lights keep theirs. If an automation, script, template or dashboard reads the `elero_state` attribute of a cover, change it to the *Elero state* sensor, then ignore the notice; otherwise nothing to change after upgrading
 * 4.14.0 - December 2, 2026 - The move of 4.0.0 cover entities to their own device (4.1.0) is now a one-time config entry migration (version 3.3) instead of a check at every start, as the developer guidelines require; YAML covers taken over on import still move at setup. Devices, entity IDs, names and areas are unchanged. Nothing to change after upgrading
