@@ -246,6 +246,14 @@
     }
   },
   "entity": {
+    "button": {
+      "ventilation": {
+        "name": "Szellőztető pozíció"
+      },
+      "intermediate": {
+        "name": "Köztes pozíció"
+      }
+    },
     "sensor": {
       "elero_state": {
         "name": "Elero állapot",

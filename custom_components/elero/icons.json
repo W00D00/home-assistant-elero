@@ -1,0 +1,12 @@
+{
+  "entity": {
+    "button": {
+      "ventilation": {
+        "default": "mdi:weather-windy"
+      },
+      "intermediate": {
+        "default": "mdi:format-vertical-align-center"
+      }
+    }
+  }
+}

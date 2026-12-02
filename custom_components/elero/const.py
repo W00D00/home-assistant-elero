@@ -118,6 +118,15 @@ def cover_unique_id(serial_number: str, channel: int) -> str:
     return f"{serial_number}_{channel}"
 
 
+# Buttons of each cover for its programmed positions (see button.py).
+POSITION_BUTTON_KEYS = ("ventilation", "intermediate")
+
+
+def button_unique_id(serial_number: str, channel: int, key: str) -> str:
+    """Return the unique ID of a position button of a cover."""
+    return f"{serial_number}_{channel}_{key}"
+
+
 def light_unique_id(serial_number: str, channel: int) -> str:
     """Return the unique ID of a light (switching or dimming receiver)."""
     return f"{serial_number}_light_{channel}"

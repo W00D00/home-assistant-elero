@@ -11,6 +11,8 @@ rolling doors.
 - USB stick or a stick on another machine over the network (ser2net)
 - Up, down, stop, intermediate position and ventilation / tilting position
 - A state sensor per cover with the raw Elero state (e.g. blocked, overheated)
+- Optional buttons per cover for the ventilation and intermediate positions, for
+  dashboards and voice assistants ([Position buttons](#position-buttons))
 - Experimental: Elero switching and dimming receivers as lights ([Lights](#lights-experimental))
 - Fast state updates while a cover moves, adjustable polling interval
 - Several sticks, so more than 15 channels
@@ -273,20 +275,25 @@ be deleted on their device page with *Delete*.
 Every transmitter is a device, named *Elero Transmitter* followed by the serial
 number of the stick (model *Centero Transmitter Stick*). Each cover and each Elero group is a device of
 its own, connected via the transmitter, so you can give every cover its own area.
-A cover device has two entities:
+A cover device has these entities:
 
-| Entity                         | Example                         | What it is                     |
-| ------------------------------ | ------------------------------- | ------------------------------ |
-| Cover                          | `cover.living_room`             | controls the receiver          |
-| *Elero state* sensor           | `sensor.living_room_elero_state`| the raw state of the receiver  |
+| Entity                         | Example                                     | What it is                     |
+| ------------------------------ | ------------------------------------------- | ------------------------------ |
+| Cover                          | `cover.living_room`                         | controls the receiver          |
+| *Elero state* sensor           | `sensor.living_room_elero_state`            | the raw state of the receiver  |
+| *Ventilation position* button  | `button.living_room_ventilation_position`   | calls up the ventilation position (disabled by default) |
+| *Intermediate position* button | `button.living_room_intermediate_position`  | calls up the intermediate position (disabled by default) |
 
-Home Assistant shows them as *Living room* and *Living room Elero state*. Rename a
-cover or group device, or give it an area, on its device page; the name in
+Home Assistant shows them as *Living room*, *Living room Elero state*, *Living
+room Ventilation position* and *Living room Intermediate position* (see
+[Position buttons](#position-buttons)). Rename a cover or group device, or give it an area, on its device page; the name in
 *Configure → Change cover* is the one the device gets when it is created.
 
 Unique IDs are `<serial number>_<channel>` for covers (the same as in version 3.x),
 `<serial number>_group_<group id>` for groups,
-`<serial number>_<channel>_elero_state` for the state sensors and
+`<serial number>_<channel>_elero_state` for the state sensors,
+`<serial number>_<channel>_ventilation` and `<serial number>_<channel>_intermediate`
+for the position buttons and
 `<serial number>_light_<channel>` for [lights](#lights-experimental).
 
 ## Controlling a cover
@@ -333,6 +340,54 @@ position of the cover (25 by default); for the intermediate position use
 `cover.open_cover_tilt` or the intermediate position (75 by default). Elero
 groups always use the defaults 25 and 75.
 
+### Position buttons
+
+Dashboards and voice assistants usually offer only open, close, stop and a
+position in percent for a cover. The tilt services that call up the programmed
+positions are hard to reach from there, and a voice command like "set the living
+room shutter to 75 %" is not always passed on as a position. So every cover
+device also has two buttons:
+
+- **Ventilation position**: sends the ventilation / tilting command, the same as
+  `cover.close_cover_tilt` (icon: wind).
+- **Intermediate position**: sends the intermediate position command, the same as
+  `cover.open_cover_tilt`.
+
+The buttons are **disabled by default**, because a receiver without programmed
+positions does not react to them, and most covers would get two buttons they do
+not need. To use them on a cover:
+
+1. Open *Settings → Devices & services → Elero* and the device of the cover.
+2. Under *Entities*, click *+N entities not shown* and select the button.
+3. Open its settings (gear icon), switch on *Enabled* and click *Update*. Home
+   Assistant enables it after about 30 seconds (or reload the integration).
+
+A button is unavailable whenever its cover is, e.g. when the receiver does not
+answer or its channel is not taught to the stick. Pressing it moves the cover;
+the cover and the *Elero state* sensor then show the new position like after the
+tilt service. Elero groups have no buttons; use the tilt services of the group
+instead.
+
+Examples:
+
+- **Dashboard**: add a *Button* card (or a *Tile* card of the button) with the
+  entity `button.living_room_ventilation_position`, or add the buttons to the
+  *Entities* card of the cover.
+- **Voice assistants**: expose the button entity to the assistant (Assist, or
+  Alexa / Google Assistant via Home Assistant Cloud). With Alexa, one routine
+  per position that presses the button replaces the earlier workaround with a
+  script or a percentage.
+- **Automations**:
+
+  ```yaml
+  action: button.press
+  target:
+    entity_id: button.living_room_intermediate_position
+  ```
+
+Renaming a cover device also renames its buttons in the UI; the entity IDs keep
+the name the cover had when the button was created.
+
 ### Tilt step (turning the slats a little)
 
 On the hand-held remote, a short press turns the slats of a venetian blind by a
@@ -368,7 +423,7 @@ released" after UP (as for lights) does not work either; the tested motor then
 runs on to the top. The action also works for an Elero group (all its covers step together) and for any
 cover type, e.g. to move a roller shutter a few centimetres.
 
-Tip: to get buttons on a dashboard, create two scripts (one `up`, one `down`) or
+Tip: to get tilt step buttons on a dashboard, create two scripts (one `up`, one `down`) or
 use a button card with `tap_action` calling `elero.tilt_step`.
 
 ### Cover state
@@ -782,3 +837,7 @@ Thanks to everyone who has contributed to this integration:
   [Home Assistant community forum](https://community.home-assistant.io/t/elero-usb-transmitter-to-control-elero-and-weinor-products/52740)):
   their reports led to the warning about channels not taught to the stick
   (version 4.8.0)
+- andy-online (Andy, user of the
+  [Home Assistant community forum](https://community.home-assistant.io/t/more-buttons-in-gui-to-control-a-shutter-intermediate-ventilation-percent/167382)):
+  asked for ventilation and intermediate buttons on dashboards and with Alexa,
+  which led to the position buttons (version 4.9.0)

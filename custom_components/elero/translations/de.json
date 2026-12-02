@@ -246,6 +246,14 @@
     }
   },
   "entity": {
+    "button": {
+      "ventilation": {
+        "name": "Lüftungsposition"
+      },
+      "intermediate": {
+        "name": "Zwischenposition"
+      }
+    },
     "sensor": {
       "elero_state": {
         "name": "Elero-Zustand",
