@@ -11,7 +11,6 @@ import voluptuous as vol
 from homeassistant.components.cover import (
     ATTR_POSITION,
     ATTR_TILT_POSITION,
-    DOMAIN as COVER_DOMAIN,
     PLATFORM_SCHEMA as COVER_PLATFORM_SCHEMA,
     CoverEntity,
     CoverEntityFeature,
@@ -28,7 +27,6 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.util import slugify
 
 from .const import (
     ATTR_CHANNELS,
@@ -352,15 +350,6 @@ async def async_setup_entry(
         )
 
 
-def entity_id_for(name: str) -> str:
-    """Return the entity ID suggested for a new cover.
-
-    Without it, Home Assistant prefixes new entity IDs with the transmitter
-    name. Existing entities keep their entity ID.
-    """
-    return f"{COVER_DOMAIN}.{slugify(name)}"
-
-
 def cover_device_info(
     transmitter: EleroTransmitter, unique_id: str, name: str, model: str
 ) -> DeviceInfo:
@@ -529,7 +518,6 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands):
         self._attr_unique_id = cover_unique_id(serial_number, channel)
         # The cover is the main entity of its device and has its name.
         self._attr_name = None
-        self.entity_id = entity_id_for(name)
         self._attr_device_class = ELERO_COVER_DEVICE_CLASSES[elero_device_class]
         self._attr_supported_features = features_from_names(supported_features)
         self._attr_device_info = cover_device_info(
@@ -652,7 +640,6 @@ class EleroGroupCover(_EleroCommands):
             device_classes.pop() if len(device_classes) == 1 else None
         )
         self._attr_name = None
-        self.entity_id = entity_id_for(name)
         self._attr_device_info = cover_device_info(
             transmitter, self._attr_unique_id, name, "Elero group"
         )

@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.light import (
     ATTR_EFFECT,
-    DOMAIN as LIGHT_DOMAIN,
     ColorMode,
     LightEntity,
     LightEntityFeature,
@@ -31,7 +30,6 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.util import slugify
 
 from .const import (
     ATTR_CHANNELS,
@@ -133,7 +131,6 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
         self.channel = channel
         self._attr_unique_id = light_unique_id(transmitter.serial_number, channel)
         self._attr_name = None
-        self.entity_id = f"{LIGHT_DOMAIN}.{slugify(name)}"
         self._attr_device_info = DeviceInfo(
             **receiver_device_info(self._attr_unique_id, name, light_model(dimmable))
         )

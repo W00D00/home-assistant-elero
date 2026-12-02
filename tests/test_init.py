@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
@@ -43,6 +44,7 @@ from .conftest import (
     FakeStick,
     cover_options,
     cover_subentry_data,
+    elero_entry,
     elero_entry_v2,
     group_options,
     light_options,
@@ -780,3 +782,74 @@ async def test_migrate_future_version(hass: HomeAssistant) -> None:
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.MIGRATION_ERROR
+
+
+@pytest.mark.parametrize(
+    ("language", "state_suffix"),
+    [("en", "elero_state"), ("hu", "elero_allapot")],
+)
+async def test_entity_ids_generated_from_device_names(
+    hass: HomeAssistant,
+    mock_serial: dict[str, Any],
+    language: str,
+    state_suffix: str,
+) -> None:
+    """Home Assistant generates entity IDs from the device and entity names.
+
+    Covers, groups and lights take the device name. The state sensor adds
+    its translated name, in the language of Home Assistant.
+    """
+    hass.config.language = language
+    entry = elero_entry(
+        [cover_options(1, "Étkező"), cover_options(2, "Living room")],
+        groups=[group_options("g1", "Ground floor", [1, 2], ["up", "down"])],
+        lights=[light_options(5, "Terrace")],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    for entity_id in (
+        "cover.etkezo",
+        "cover.living_room",
+        "cover.ground_floor",
+        "light.terrace",
+        f"sensor.etkezo_{state_suffix}",
+        f"sensor.living_room_{state_suffix}",
+    ):
+        assert hass.states.get(entity_id) is not None, entity_id
+
+
+async def test_existing_entity_ids_kept(
+    hass: HomeAssistant,
+    mock_serial: dict[str, Any],
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """Entity IDs already in the registry, also renamed ones, are kept."""
+    entry = elero_entry(
+        [cover_options(1, "Living room")], lights=[light_options(5, "Terrace")]
+    )
+    entry.add_to_hass(hass)
+    for domain, unique_id, object_id in (
+        ("cover", f"{SERIAL_NUMBER}_1", "nappali_kezi"),
+        ("sensor", f"{SERIAL_NUMBER}_1_elero_state", "nappali_allapot"),
+        ("light", f"{SERIAL_NUMBER}_light_5", "terasz_lampa"),
+    ):
+        entity_registry.async_get_or_create(
+            domain,
+            DOMAIN,
+            unique_id,
+            suggested_object_id=object_id,
+            config_entry=entry,
+        )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    for entity_id in (
+        "cover.nappali_kezi",
+        "sensor.nappali_allapot",
+        "light.terasz_lampa",
+    ):
+        assert hass.states.get(entity_id) is not None, entity_id
+    assert hass.states.get("cover.living_room") is None
+    assert hass.states.get("light.terrace") is None
