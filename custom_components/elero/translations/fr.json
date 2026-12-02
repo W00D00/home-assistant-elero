@@ -216,6 +216,10 @@
     "channels_not_taught": {
       "title": "Canaux Elero non appris par la clé {transmitter}",
       "description": "Ces volets ou lumières sont configurés, mais leur canal n'est pas appris par la clé émettrice Elero {transmitter} (nom : canal) :\n\n{channels}\n\nIls sont indisponibles et ne sont pas interrogés, pour ne pas ralentir les autres volets. Cela arrive quand un canal n'a jamais été appris ou que la clé l'a perdu (par exemple après une coupure de courant).\n\nPour corriger, apprenez de nouveau le récepteur sur le canal de la clé (voir la notice d'utilisation Centero), ou supprimez le volet ou la lumière dans Paramètres → Appareils et services → Elero → Configurer. La clé est vérifiée toutes les heures : ce message disparaît tout seul, sans redémarrage, dès que tous les canaux sont appris."
+    },
+    "deprecated_elero_state_attribute": {
+      "title": "L'attribut elero_state des volets Elero sera supprimé",
+      "description": "L'attribut `elero_state` des volets Elero est obsolète et sera supprimé dans la version 5.0.0. Le capteur *État Elero* de chaque volet (par exemple `sensor.salon_etat_elero`) indique le même état brut.\n\nSi une automatisation, un script, un modèle ou un tableau de bord lit `state_attr(..., 'elero_state')` ou l'attribut `elero_state` d'un volet, modifiez-le pour utiliser l'état du capteur *État Elero*. Ignorez ensuite cette notification ; elle ne réapparaîtra pas. Rien ne change pour les lumières."
     }
   },
   "entity": {

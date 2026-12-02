@@ -216,6 +216,10 @@
     "channels_not_taught": {
       "title": "Elero-Kanäle nicht am Stick {transmitter} eingelernt",
       "description": "Diese Rollläden oder Lichter sind eingerichtet, aber ihr Kanal ist nicht am Elero-Transmitter-Stick {transmitter} eingelernt (Name: Kanal):\n\n{channels}\n\nSie sind nicht verfügbar und werden nicht abgefragt, damit sie die anderen Rollläden nicht ausbremsen. Das passiert, wenn ein Kanal nie eingelernt wurde oder der Stick ihn verloren hat (z. B. nach einem Stromausfall).\n\nLerne den Empfänger wieder auf den Kanal des Sticks ein (siehe Centero-Bedienungsanleitung) oder entferne den Rollladen bzw. das Licht unter Einstellungen → Geräte & Dienste → Elero → Konfigurieren. Der Stick wird stündlich geprüft, die Meldung verschwindet also ohne Neustart von selbst, sobald alle Kanäle eingelernt sind."
+    },
+    "deprecated_elero_state_attribute": {
+      "title": "Das Attribut elero_state der Elero-Rollläden wird entfernt",
+      "description": "Das Attribut `elero_state` der Elero-Rollläden ist veraltet und wird in Version 5.0.0 entfernt. Der Sensor *Elero-Zustand* jedes Rollladens (zum Beispiel `sensor.wohnzimmer_elero_zustand`) zeigt denselben Rohzustand.\n\nWenn eine Automatisierung, ein Skript, eine Vorlage oder ein Dashboard `state_attr(..., 'elero_state')` oder das Attribut `elero_state` eines Rollladens liest, ändere es so, dass es den Zustand des Sensors *Elero-Zustand* verwendet. Ignoriere danach diese Meldung; sie erscheint nicht wieder. Für Lichter ändert sich nichts."
     }
   },
   "entity": {

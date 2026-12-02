@@ -216,6 +216,10 @@
     "channels_not_taught": {
       "title": "Elero channels not taught to the stick {transmitter}",
       "description": "These covers or lights are configured, but their channel is not taught to the Elero transmitter stick {transmitter} (name: channel):\n\n{channels}\n\nThey are unavailable and are not polled, so they do not slow down the other covers. This happens when a channel was never taught, or the stick lost it (for example after a power cut).\n\nTo fix it, teach the receiver to the channel of the stick again (see the Centero operating instructions), or remove the cover or light under Settings → Devices & services → Elero → Configure. The stick is checked every hour, so this message disappears by itself, without a restart, once all channels are taught."
+    },
+    "deprecated_elero_state_attribute": {
+      "title": "The elero_state attribute of Elero covers will be removed",
+      "description": "The `elero_state` attribute of Elero covers is deprecated and will be removed in version 5.0.0. The *Elero state* sensor of each cover (for example `sensor.living_room_elero_state`) shows the same raw state.\n\nIf an automation, script, template or dashboard reads `state_attr(..., 'elero_state')` or the `elero_state` attribute of a cover, change it to use the state of the *Elero state* sensor instead. Then ignore this notice; it does not come back. Nothing changes for lights."
     }
   },
   "entity": {

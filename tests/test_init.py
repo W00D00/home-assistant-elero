@@ -853,3 +853,44 @@ async def test_existing_entity_ids_kept(
         assert hass.states.get(entity_id) is not None, entity_id
     assert hass.states.get("cover.living_room") is None
     assert hass.states.get("light.terrace") is None
+
+
+async def test_elero_state_attribute_deprecation_notice(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    issue_registry: ir.IssueRegistry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Covers get a notice that their elero_state attribute goes in 5.0.0."""
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    issue = issue_registry.async_get_issue(DOMAIN, "deprecated_elero_state_attribute")
+    assert issue is not None
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert not issue.is_fixable
+    assert issue.translation_key == "deprecated_elero_state_attribute"
+    assert caplog.text.count("elero_state attribute of Elero covers is deprecated") == 1
+    # A reload logs nothing again; an ignored notice stays ignored.
+    ir.async_ignore_issue(hass, DOMAIN, "deprecated_elero_state_attribute", True)
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert caplog.text.count("elero_state attribute of Elero covers is deprecated") == 1
+    issue = issue_registry.async_get_issue(DOMAIN, "deprecated_elero_state_attribute")
+    assert issue.dismissed_version is not None
+
+
+async def test_no_elero_state_notice_without_covers(
+    hass: HomeAssistant, issue_registry: ir.IssueRegistry
+) -> None:
+    """Only lights: their elero_state attribute stays, so no notice."""
+    entry = elero_entry([], lights=[light_options(5, "Terrace")])
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (
+        issue_registry.async_get_issue(DOMAIN, "deprecated_elero_state_attribute")
+        is None
+    )
