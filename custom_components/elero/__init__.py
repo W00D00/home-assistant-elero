@@ -484,11 +484,7 @@ def _async_migrate_v2(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
     names and areas are kept.
     """
     # Deferred import: the config flow imports this package.
-    from .config_flow import (  # noqa: PLC0415
-        cover_subentry,
-        group_subentry,
-        light_subentry,
-    )
+    from .config_flow import cover_subentry, group_subentry, light_subentry  # noqa: PLC0415
 
     serial_number = entry.data[CONF_TRANSMITTER_SERIAL_NUMBER]
     options = dict(entry.options)
