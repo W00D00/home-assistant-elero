@@ -30,6 +30,7 @@ rolling doors.
 - [Devices and entities](#devices-and-entities)
 - [Controlling a cover](#controlling-a-cover)
 - [Lights (experimental)](#lights-experimental)
+- [FAQ](#faq)
 - [Limitations](#limitations)
 - [Migration from version 3.x (YAML)](#migration-from-version-3x-yaml)
 - [Remote transmitter with ser2net](#remote-transmitter-with-ser2net)
@@ -692,6 +693,77 @@ brightness) mean **on**, *switching device switched off* means **off**. Any othe
 answer leaves the state as it was. Lights are polled in the same cycle and with
 the same [polling interval](#4-polling-interval) as the covers, and answer every
 command with their new state.
+
+## FAQ
+
+Short answers to questions that come up often on the
+[Home Assistant forum](https://community.home-assistant.io/t/elero-usb-transmitter-to-control-elero-and-weinor-products/52740)
+and in the issues. Each answer links to the section with the details.
+
+**A command is slow, or a cover sometimes does not react. Why?**
+
+The stick sends one telegram at a time over radio and waits up to 2 seconds for
+an answer. Commands from Home Assistant go before status queries, so a command
+waits at most for the one telegram already on the line (see
+[Commands before status queries](#6-commands-before-status-queries)). Commands
+are tried up to three times. If one cover is often slow or unavailable, check
+the [repair notices](#repair-notices) for channels not taught to the stick and
+the distance between the stick and the receiver; with a USB extension cable the
+stick can be placed more centrally. Debug logging shows every telegram and every
+retry (see [Connection problems](#connection-problems)).
+
+**A cover is unavailable and there is a notice *Elero channels not taught to the stick*.**
+
+The receiver is not taught to that channel of the stick (any more), for example
+after a power cut. Teach it again; the cover comes back within an hour without a
+restart. See [Channels not taught to the stick](#channels-not-taught-to-the-stick).
+
+**The ventilation or intermediate position does nothing.**
+
+These positions are programmed into the motor with the hand-held remote, the
+integration only calls them up. If none is programmed, nothing happens. Many
+motors also reach them only from one direction: on venetian blinds with elero RolTop
+JA Soft motors, for example, the ventilation (tilt) position works from the
+bottom end position and does nothing when the blind is at the top. Try the same
+button on the remote: if the motor does not react there either, it is a motor
+setting, not the integration. To show the right percentage for these positions,
+set them per cover with *Change cover* (see [Covers](#2-covers)). Some motors
+report "stopped" instead of "ventilation position"; Home Assistant then shows
+50 %.
+
+**Can the stick be connected to another machine?**
+
+Yes, plug it into for example a Raspberry Pi near the covers and use ser2net;
+add the transmitter with *Network (ser2net)*. See
+[Remote transmitter with ser2net](#remote-transmitter-with-ser2net).
+
+**How do I change the polling interval?**
+
+It is fixed at 60 seconds since 4.11.0, as the Home Assistant developer
+guidelines ask. To refresh a cover more often, call `homeassistant.update_entity`
+from an automation; there is an example in
+[Polling interval](#4-polling-interval). Commands from Home Assistant are
+followed by fast polling every 2 seconds anyway.
+
+**I moved a cover with the remote and Home Assistant shows the old state.**
+
+Elero receivers never report a change on their own, so Home Assistant learns
+about it only at the next poll, at most 60 seconds later. Once a poll finds the
+cover moving, it is followed every 2 seconds until it stops (see
+[Fast polling while a cover moves](#5-fast-polling-while-a-cover-moves)).
+
+**What should I attach to a bug report?**
+
+The diagnostics file (*Settings → Devices & services → Elero → ⋮ → Download
+diagnostics*, see [Diagnostics](#diagnostics)) and, if you can, the debug log.
+The network address of a ser2net transmitter is removed from the file.
+
+**There is a notice that the `elero_state` attribute will be removed.**
+
+Since 4.15.0 the `elero_state` attribute of covers is deprecated; it will be
+removed in 5.0.0. Read the *Elero state* sensor of the cover instead, e.g.
+`{{ states('sensor.living_room_elero_state') }}`, then ignore the notice. See
+[Elero state sensor](#elero-state-sensor). Lights keep their attribute.
 
 ## Limitations
 

@@ -81,7 +81,7 @@ from .transmitter import (
     discover_sticks,
 )
 
-__version__ = "4.15.1"
+__version__ = "4.15.2"
 
 _LOGGER = logging.getLogger(__name__)
 
