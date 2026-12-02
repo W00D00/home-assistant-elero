@@ -4,16 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from homeassistant.components.sensor import (
-    DOMAIN as SENSOR_DOMAIN,
-    SensorDeviceClass,
-    SensorEntity,
-)
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import CONF_DEVICE_CLASS, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.util import slugify
 
 from .const import (
     CONF_CHANNEL,
@@ -125,7 +120,6 @@ class EleroStateSensor(CoordinatorEntity[EleroCoordinator], SensorEntity):
         self.channel = channel
         serial_number = transmitter.serial_number
         self._attr_unique_id = state_sensor_unique_id(serial_number, channel)
-        self.entity_id = f"{SENSOR_DOMAIN}.{slugify(cover_name)}_elero_state"
         # Same device as the cover, so the name reads "<cover> Elero state".
         self._attr_device_info = cover_device_info(
             transmitter,

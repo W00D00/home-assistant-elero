@@ -318,6 +318,14 @@ room Ventilation position* and *Living room Intermediate position* (see
 *Change cover* (⚙ on the device page) is the one the device gets when it is
 created.
 
+The entity IDs are made by Home Assistant from the device name and the entity
+name, as for every integration; the integration does not set them itself. The
+entity names (*Elero state*, *Ventilation position*, *Intermediate position*) are
+taken in the language of Home Assistant, so with Home Assistant in Hungarian a
+new cover gets `sensor.living_room_elero_allapot`. Entity IDs that already exist
+never change, also not when the language or the device name changes; rename
+them on the entity settings page if you want.
+
 Unique IDs are `<serial number>_<channel>` for covers (the same as in version 3.x),
 `<serial number>_group_<group id>` for groups,
 `<serial number>_<channel>_elero_state` for the state sensors,
