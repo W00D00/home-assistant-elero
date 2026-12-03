@@ -76,12 +76,16 @@
             "supported_features": "Unterstützte Funktionen",
             "ventilation_position": "Lüftungsposition",
             "intermediate_position": "Zwischenposition",
-            "tilt_step": "Wendeschritt-Zeit"
+            "tilt_step": "Wendeschritt-Zeit",
+            "travel_time_up": "Fahrzeit auf",
+            "travel_time_down": "Fahrzeit ab"
           },
           "data_description": {
             "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
             "intermediate_position": "Position (%), die für die programmierte Zwischenposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie.",
-            "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden."
+            "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden.",
+            "travel_time_up": "Sekunden, die der Behang von ganz geschlossen bis ganz offen braucht. Mit einer Fahrzeit wird die Position aus der Fahrdauer geschätzt und jede Position kann angefahren werden (0 = aus, dann meldet der Empfänger nur End- und programmierte Positionen).",
+            "travel_time_down": "Sekunden, die der Behang von ganz offen bis ganz geschlossen braucht. Ist nur eine Fahrzeit gesetzt, gilt sie für beide Richtungen."
           }
         },
         "reconfigure": {
@@ -92,12 +96,16 @@
             "supported_features": "Unterstützte Funktionen",
             "ventilation_position": "Lüftungsposition",
             "intermediate_position": "Zwischenposition",
-            "tilt_step": "Wendeschritt-Zeit"
+            "tilt_step": "Wendeschritt-Zeit",
+            "travel_time_up": "Fahrzeit auf",
+            "travel_time_down": "Fahrzeit ab"
           },
           "data_description": {
             "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
             "intermediate_position": "Position (%), die für die programmierte Zwischenposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie.",
-            "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden."
+            "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden.",
+            "travel_time_up": "Sekunden, die der Behang von ganz geschlossen bis ganz offen braucht. Mit einer Fahrzeit wird die Position aus der Fahrdauer geschätzt und jede Position kann angefahren werden (0 = aus, dann meldet der Empfänger nur End- und programmierte Positionen).",
+            "travel_time_down": "Sekunden, die der Behang von ganz offen bis ganz geschlossen braucht. Ist nur eine Fahrzeit gesetzt, gilt sie für beide Richtungen."
           }
         }
       },
@@ -290,6 +298,9 @@
     },
     "cover_not_set_up": {
       "message": "Der Elero-Rollladen auf Kanal {channel} ist nicht eingerichtet."
+    },
+    "position_unknown": {
+      "message": "Die Position von {entity_id} ist unbekannt. Einmal ganz öffnen oder schließen, dann kann die Position gesetzt werden."
     },
     "update_failed": {
       "message": "Der Elero-Sender {transmitter} konnte nicht abgefragt werden: {error}"

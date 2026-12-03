@@ -30,6 +30,8 @@ from custom_components.elero.const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_TIME_DOWN,
+    CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
     CONNECTION_REMOTE,
     CONNECTION_SERIAL,
@@ -410,6 +412,8 @@ async def test_add_cover(
         CONF_VENTILATION_POSITION: 25,
         CONF_INTERMEDIATE_POSITION: 75,
         CONF_TILT_STEP: 20,
+        CONF_TRAVEL_TIME_UP: 0.0,
+        CONF_TRAVEL_TIME_DOWN: 0.0,
     }
     # The entry was reloaded; the cover and its device belong to the subentry.
     assert hass.states.get("cover.bathroom") is not None
@@ -485,6 +489,8 @@ async def test_reconfigure_cover_positions(
     assert schema[CONF_VENTILATION_POSITION] == 25
     assert schema[CONF_INTERMEDIATE_POSITION] == 75
     assert schema[CONF_TILT_STEP] == 20
+    assert schema[CONF_TRAVEL_TIME_UP] == 0
+    assert schema[CONF_TRAVEL_TIME_DOWN] == 0
 
     result = await _configure(
         hass,
@@ -496,6 +502,8 @@ async def test_reconfigure_cover_positions(
             CONF_VENTILATION_POSITION: 90.0,
             CONF_INTERMEDIATE_POSITION: 40.0,
             CONF_TILT_STEP: 450.0,
+            CONF_TRAVEL_TIME_UP: 24.55,
+            CONF_TRAVEL_TIME_DOWN: 21.0,
         },
     )
     assert result["reason"] == "reconfigure_successful"
@@ -505,10 +513,14 @@ async def test_reconfigure_cover_positions(
     assert cover.data[CONF_VENTILATION_POSITION] == 90
     assert cover.data[CONF_INTERMEDIATE_POSITION] == 40
     assert cover.data[CONF_TILT_STEP] == 450
+    assert cover.data[CONF_TRAVEL_TIME_UP] == 24.6
+    assert cover.data[CONF_TRAVEL_TIME_DOWN] == 21.0
     # The reloaded cover uses them.
     entity = config_entry.runtime_data.covers[1]
     assert entity._ventilation_position == 90
     assert entity._tilt_step == 450
+    assert entity._travel.travel_time_up == 24.6
+    assert entity._travel.travel_time_down == 21.0
 
     # The form shows the stored values next time.
     result = await _reconfigure(hass, config_entry, "cover", "Living room")
@@ -521,6 +533,7 @@ async def test_reconfigure_cover_positions(
     )
     assert schema[CONF_VENTILATION_POSITION] == 90
     assert schema[CONF_TILT_STEP] == 450
+    assert schema[CONF_TRAVEL_TIME_UP] == 24.6
 
 
 @pytest.mark.parametrize("key", ["ventilation_position", "intermediate_position"])

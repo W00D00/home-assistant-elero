@@ -76,12 +76,16 @@
             "supported_features": "Támogatott funkciók",
             "ventilation_position": "Szellőztető pozíció",
             "intermediate_position": "Köztes pozíció",
-            "tilt_step": "Lamella léptetés ideje"
+            "tilt_step": "Lamella léptetés ideje",
+            "travel_time_up": "Menetidő fel",
+            "travel_time_down": "Menetidő le"
           },
           "data_description": {
             "ventilation_position": "A beprogramozott szellőztető/lamella pozícióhoz mutatott helyzet (%); a pozíció és a dőlésszög csúszka is ezt használja. A vevő csak azt jelzi, hogy ott van, azt nem, hogy hol.",
             "intermediate_position": "A beprogramozott köztes pozícióhoz mutatott helyzet (%); a pozíció és a dőlésszög csúszka is ezt használja.",
-            "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához."
+            "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához.",
+            "travel_time_up": "Ennyi másodperc alatt ér a cover a teljesen zárt állásból a teljesen nyitottba. Menetidővel a pozíciót a mozgás idejéből becsüli, és bármilyen pozíció beállítható (0 = ki, ekkor a vevő csak a vég- és a programozott állásokat jelenti).",
+            "travel_time_down": "Ennyi másodperc alatt ér a cover a teljesen nyitott állásból a teljesen zártba. Ha csak az egyik menetidő van megadva, mindkét irányra azt használja."
           }
         },
         "reconfigure": {
@@ -92,12 +96,16 @@
             "supported_features": "Támogatott funkciók",
             "ventilation_position": "Szellőztető pozíció",
             "intermediate_position": "Köztes pozíció",
-            "tilt_step": "Lamella léptetés ideje"
+            "tilt_step": "Lamella léptetés ideje",
+            "travel_time_up": "Menetidő fel",
+            "travel_time_down": "Menetidő le"
           },
           "data_description": {
             "ventilation_position": "A beprogramozott szellőztető/lamella pozícióhoz mutatott helyzet (%); a pozíció és a dőlésszög csúszka is ezt használja. A vevő csak azt jelzi, hogy ott van, azt nem, hogy hol.",
             "intermediate_position": "A beprogramozott köztes pozícióhoz mutatott helyzet (%); a pozíció és a dőlésszög csúszka is ezt használja.",
-            "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához."
+            "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához.",
+            "travel_time_up": "Ennyi másodperc alatt ér a cover a teljesen zárt állásból a teljesen nyitottba. Menetidővel a pozíciót a mozgás idejéből becsüli, és bármilyen pozíció beállítható (0 = ki, ekkor a vevő csak a vég- és a programozott állásokat jelenti).",
+            "travel_time_down": "Ennyi másodperc alatt ér a cover a teljesen nyitott állásból a teljesen zártba. Ha csak az egyik menetidő van megadva, mindkét irányra azt használja."
           }
         }
       },
@@ -290,6 +298,9 @@
     },
     "cover_not_set_up": {
       "message": "A(z) {channel}. csatornán lévő Elero árnyékoló nincs beállítva."
+    },
+    "position_unknown": {
+      "message": "A(z) {entity_id} pozíciója nem ismert. Nyisd ki vagy zárd be egyszer teljesen, utána beállítható a pozíció."
     },
     "update_failed": {
       "message": "Nem sikerült lekérdezni a(z) {transmitter} Elero adót: {error}"

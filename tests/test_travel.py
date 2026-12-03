@@ -1,0 +1,331 @@
+"""Tests for the time based position estimate of Elero covers."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache,
+)
+
+from homeassistant.components.cover import (
+    ATTR_CURRENT_POSITION,
+    ATTR_POSITION,
+    DOMAIN as COVER_DOMAIN,
+    CoverEntityFeature,
+    CoverState,
+)
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ATTR_SUPPORTED_FEATURES,
+    SERVICE_CLOSE_COVER,
+    SERVICE_OPEN_COVER,
+    SERVICE_SET_COVER_POSITION,
+    SERVICE_STOP_COVER,
+)
+from homeassistant.core import HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.elero.const import CONF_TRAVEL_TIME_DOWN, CONF_TRAVEL_TIME_UP
+from custom_components.elero.transmitter import (
+    COMMAND_SEND,
+    PAYLOAD_DOWN,
+    PAYLOAD_STOP,
+    PAYLOAD_UP,
+)
+from custom_components.elero.travel import (
+    DIRECTION_DOWN,
+    DIRECTION_UP,
+    TravelCalculator,
+)
+
+from .conftest import (
+    STATUS_BOTTOM,
+    STATUS_MOVING_UP,
+    STATUS_STOPPED_UNDEFINED,
+    STATUS_TILT,
+    STATUS_TOP,
+    FakeStick,
+    cover_options,
+    elero_entry,
+    group_options,
+)
+
+COVER = "cover.living_room"
+
+
+def test_calculator() -> None:
+    travel = TravelCalculator(20, 10)
+    assert travel.position(0) is None
+    travel.set_position(0)
+    travel.start(DIRECTION_UP, 100)
+    assert travel.is_traveling
+    assert travel.position(105) == 25
+    assert travel.position(130) == 100  # never beyond the end position
+    travel.stop(108)
+    assert not travel.is_traveling
+    assert travel.position(200) == 40
+    travel.start(DIRECTION_DOWN, 200)
+    assert travel.position(202) == 20
+    assert travel.position(300) == 0
+    assert travel.travel_time(0, 40) == 8
+    assert travel.travel_time(100, 25) == 7.5
+    # An unknown position stays unknown while moving.
+    travel.set_position(None)
+    travel.start(DIRECTION_UP, 0)
+    assert travel.position(5) is None
+
+
+def _entry(up: float = 20, down: float = 10) -> MockConfigEntry:
+    cover = cover_options(1, "Living room", features=["up", "down", "stop"])
+    cover[CONF_TRAVEL_TIME_UP] = up
+    cover[CONF_TRAVEL_TIME_DOWN] = down
+    return elero_entry([cover])
+
+
+async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+class Clock:
+    """The event loop clock, moved by the tests."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.now = hass.loop.time()
+
+
+@pytest.fixture
+def clock(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> Clock:
+    clock = Clock(hass)
+    monkeypatch.setattr(hass.loop, "time", lambda: clock.now)
+    return clock
+
+
+async def _wait(hass: HomeAssistant, clock: Clock, seconds: float) -> None:
+    """Let time pass in steps of 0.1 seconds (estimate and timers)."""
+    for _ in range(round(seconds * 10)):
+        clock.now += 0.1
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _near(hass: HomeAssistant, expected: int) -> bool:
+    """Return True if the estimate is within 1% (timers fire in 0.1 s steps)."""
+    position = _position(hass)
+    return position is not None and abs(position - expected) <= 1
+
+
+async def _call(hass: HomeAssistant, service: str, **data: Any) -> None:
+    await hass.services.async_call(
+        COVER_DOMAIN, service, {ATTR_ENTITY_ID: COVER, **data}, blocking=True
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _payloads(stick: FakeStick) -> list[int]:
+    return [frame[5] for frame in stick.commands if frame[2] == COMMAND_SEND]
+
+
+def _position(hass: HomeAssistant) -> int | None:
+    """Return the estimate now (the state is written once a second)."""
+    entity = hass.data["entity_components"][COVER_DOMAIN].get_entity(COVER)
+    entity._apply_travel()
+    entity.async_write_ha_state()
+    return hass.states.get(COVER).attributes.get(ATTR_CURRENT_POSITION)
+
+
+async def test_set_position_up(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """UP, then STOP when the estimate reaches the position."""
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    state = hass.states.get(COVER)
+    assert state.state == CoverState.CLOSED
+    assert state.attributes[ATTR_SUPPORTED_FEATURES] & CoverEntityFeature.SET_POSITION
+    assert _position(hass) == 0
+
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 40})
+    assert _payloads(stick) == [PAYLOAD_UP]
+    assert hass.states.get(COVER).state == CoverState.OPENING
+
+    await _wait(hass, clock, 5)
+    assert _near(hass, 25)
+    assert hass.states.get(COVER).state == CoverState.OPENING
+
+    await _wait(hass, clock, 4)
+    assert _payloads(stick) == [PAYLOAD_UP, PAYLOAD_STOP]
+    assert _near(hass, 40)
+    assert hass.states.get(COVER).state == CoverState.OPEN
+
+    # The receiver reports "stopped in an undefined position": it stays.
+    await _wait(hass, clock, 5)
+    assert _near(hass, 40)
+
+
+async def test_set_position_down(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    await _setup(hass, _entry())
+    assert _position(hass) == 100
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 25})
+    assert _payloads(stick) == [PAYLOAD_DOWN]
+    assert hass.states.get(COVER).state == CoverState.CLOSING
+    await _wait(hass, clock, 8)
+    assert _payloads(stick) == [PAYLOAD_DOWN, PAYLOAD_STOP]
+    assert _near(hass, 25)
+
+
+async def test_set_position_ends_without_stop(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """0 and 100 are the end positions: no STOP."""
+    await _setup(hass, _entry())
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 0})
+    await _wait(hass, clock, 6)
+    assert _near(hass, 40)
+    stick.status[1] = STATUS_BOTTOM
+    await _wait(hass, clock, 6)
+    assert _payloads(stick) == [PAYLOAD_DOWN]
+    assert _position(hass) == 0
+    assert hass.states.get(COVER).state == CoverState.CLOSED
+
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 100})
+    assert _payloads(stick) == [PAYLOAD_DOWN, PAYLOAD_UP]
+
+
+async def test_new_command_cancels_timed_stop(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    await _setup(hass, _entry())
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 50})
+    await _wait(hass, clock, 2)
+    await _call(hass, SERVICE_OPEN_COVER)
+    await _wait(hass, clock, 10)
+    assert _payloads(stick) == [PAYLOAD_DOWN, PAYLOAD_UP]
+
+
+async def test_stop_while_moving(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    await _call(hass, SERVICE_OPEN_COVER)
+    await _wait(hass, clock, 5)
+    await _call(hass, SERVICE_STOP_COVER)
+    assert _near(hass, 25)
+    assert hass.states.get(COVER).state == CoverState.OPEN
+    # From there, a position is reached by moving down.
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 10})
+    await _wait(hass, clock, 2)
+    assert _payloads(stick) == [PAYLOAD_UP, PAYLOAD_STOP, PAYLOAD_DOWN, PAYLOAD_STOP]
+    assert _near(hass, 10)
+
+
+async def test_open_when_open(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """The first poll after UP reports the top: the movement ends there."""
+    await _setup(hass, _entry())
+    await _call(hass, SERVICE_OPEN_COVER)
+    stick.status[1] = STATUS_TOP
+    await _wait(hass, clock, 2.5)
+    assert hass.states.get(COVER).state == CoverState.OPEN
+    assert _position(hass) == 100
+
+
+async def test_remote_movement_position_unknown(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """Moved by a remote: the start is unknown until the next end position."""
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    stick.status[1] = STATUS_MOVING_UP
+    await _wait(hass, clock, 61)
+    assert hass.states.get(COVER).state == CoverState.OPENING
+    assert _position(hass) is None
+    stick.status[1] = STATUS_STOPPED_UNDEFINED
+    await _wait(hass, clock, 3)
+    assert hass.states.get(COVER).state == CoverState.OPEN
+    assert _position(hass) is None
+    with pytest.raises(HomeAssistantError) as err:
+        await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 50})
+    assert err.value.translation_key == "position_unknown"
+    # Opening and closing still work, and the end position is known again.
+    await _call(hass, SERVICE_CLOSE_COVER)
+    stick.status[1] = STATUS_BOTTOM
+    await _wait(hass, clock, 6)
+    assert _position(hass) == 0
+
+
+async def test_programmed_position(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """The ventilation position shows its configured percentage."""
+    stick.status[1] = STATUS_TILT
+    await _setup(hass, _entry())
+    assert _near(hass, 25)
+
+
+async def test_one_travel_time_for_both_directions(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    entry = _entry(up=0, down=10)
+    await _setup(hass, entry)
+    travel = entry.runtime_data.covers[1]._travel
+    assert (travel.travel_time_up, travel.travel_time_down) == (10, 10)
+
+
+async def test_without_travel_time(hass: HomeAssistant, stick: FakeStick) -> None:
+    """Without travel times nothing changes."""
+    entry = _entry(up=0, down=0)
+    await _setup(hass, entry)
+    assert entry.runtime_data.covers[1]._travel is None
+    features = hass.states.get(COVER).attributes[ATTR_SUPPORTED_FEATURES]
+    assert not features & CoverEntityFeature.SET_POSITION
+
+
+async def test_restore_position(hass: HomeAssistant, stick: FakeStick) -> None:
+    """After a restart, a cover stopped in between keeps its position."""
+    mock_restore_cache(
+        hass, [State(COVER, CoverState.OPEN, {ATTR_CURRENT_POSITION: 37})]
+    )
+    stick.status[1] = STATUS_STOPPED_UNDEFINED
+    await _setup(hass, _entry())
+    assert _near(hass, 37)
+
+
+async def test_restore_ignored_in_end_position(
+    hass: HomeAssistant, stick: FakeStick
+) -> None:
+    mock_restore_cache(
+        hass, [State(COVER, CoverState.OPEN, {ATTR_CURRENT_POSITION: 37})]
+    )
+    stick.status[1] = STATUS_TOP
+    await _setup(hass, _entry())
+    assert _position(hass) == 100
+
+
+async def test_group_command_moves_member_estimate(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """A group command is followed by the estimate of its members."""
+    stick.status[1] = STATUS_BOTTOM
+    cover = cover_options(1, "Living room", features=["up", "down", "stop"])
+    cover[CONF_TRAVEL_TIME_UP] = 20
+    entry = elero_entry(
+        [cover, cover_options(2, "Kitchen")],
+        [group_options("g1", "Ground floor", [1, 2], ["up", "down", "stop"])],
+    )
+    await _setup(hass, entry)
+    await hass.services.async_call(
+        COVER_DOMAIN,
+        SERVICE_OPEN_COVER,
+        {ATTR_ENTITY_ID: "cover.ground_floor"},
+        blocking=True,
+    )
+    await _wait(hass, clock, 5)
+    assert _near(hass, 25)

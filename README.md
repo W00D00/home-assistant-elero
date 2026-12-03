@@ -10,6 +10,8 @@ rolling doors.
 - Set up in the Home Assistant UI, with automatic discovery of a plugged-in stick
 - USB stick or a stick on another machine over the network (ser2net)
 - Up, down, stop, intermediate position and ventilation / tilting position
+- Optional position in percent from the travel time of a cover, so any position
+  can be set ([Position from travel time](#position-from-travel-time))
 - A state sensor per cover with the raw Elero state (e.g. blocked, overheated)
 - Optional buttons per cover for the ventilation and intermediate positions, for
   dashboards and voice assistants ([Position buttons](#position-buttons))
@@ -169,9 +171,16 @@ its own:
   cannot read it from the motor. Leave the defaults if you do not need it.
 - *Tilt step time* (default 20 ms): the default length of the
   [tilt step](#tilt-step-turning-the-slats-a-little) of this cover.
+- *Travel time up* and *Travel time down* (default 0 = off, in seconds): how long
+  the cover needs from the bottom to the top and from the top to the bottom.
+  With a travel time, Home Assistant estimates the position in percent from the
+  time the cover moves and can move it to any position, see
+  [Position from travel time](#position-from-travel-time). If only one is set,
+  it is used for both directions.
 
 **Change cover** (the ⚙ on the device page of the cover) changes its name, type,
-supported functions, ventilation and intermediate position and tilt step time.
+supported functions, ventilation and intermediate position, tilt step time and
+travel times.
 The channel cannot be changed; remove the cover and add it again on the other
 channel instead.
 
@@ -350,7 +359,7 @@ The supported functions map to Elero commands like this:
 | Up                 | `cover.open_cover`         | up (to the top end position)                      |
 | Down               | `cover.close_cover`        | down (to the bottom end position)                 |
 | Stop               | `cover.stop_cover`         | stop                                              |
-| Set position       | `cover.set_cover_position` | the closest fixed position, see below             |
+| Set position       | `cover.set_cover_position` | the closest fixed position, see below; with travel times any position, see [Position from travel time](#position-from-travel-time) |
 | Open tilt          | `cover.open_cover_tilt`    | intermediate position                             |
 | Close tilt         | `cover.close_cover_tilt`   | ventilation / tilting position                    |
 | Stop tilt          | `cover.stop_cover_tilt`    | stop                                              |
@@ -383,6 +392,70 @@ So to call up the ventilation position from an automation, use
 position of the cover (25 by default); for the intermediate position use
 `cover.open_cover_tilt` or the intermediate position (75 by default). Elero
 groups always use the defaults 25 and 75.
+
+### Position from travel time
+
+Elero receivers never report a position in percent, only "top", "bottom",
+"moving", "stopped somewhere" and the programmed positions. So without more
+information Home Assistant cannot show where a cover stopped halfway, and the
+position slider can only call up the four fixed positions. Apple Home (HomeKit)
+stops a cover by setting its current position, so there *Stop* did not work.
+
+With the travel times of a cover set (*Change cover* → *Travel time up* /
+*Travel time down*), it works like this:
+
+- **Position shown:** when Home Assistant sends UP or DOWN, it takes the time the
+  stick confirmed the command and counts the position from it: with 20 seconds
+  for a full run, 5 seconds of moving up from the bottom is 25 %. The position is
+  updated every second while the cover moves. When the receiver reports the top
+  or bottom end position, the position is set to 100 or 0, so small errors do
+  not add up. The ventilation and intermediate positions show the values set
+  for the cover.
+- **Set position:** `cover.set_cover_position` (the slider, an automation, a
+  voice assistant, Apple Home) moves the cover up or down and sends STOP when the
+  estimate reaches the target. 0 and 100 are plain DOWN and UP, without STOP.
+  Any other command (open, close, stop, tilt) cancels a pending STOP. This
+  replaces the "closest fixed position" behaviour of the position slider for
+  this cover; the ventilation and intermediate positions are still reached with
+  the tilt functions and the [position buttons](#position-buttons).
+- **After a restart** the last position is restored, unless the receiver reports
+  an end position.
+- **The *Set position* function is added automatically**; you do not have to
+  select it in *Supported functions*.
+
+How to measure the travel times: move the cover fully to the bottom with the
+remote, wait until it stops, then press UP and measure with a stopwatch until it
+stops at the top: that is *Travel time up*. Then press DOWN and measure until it
+stops at the bottom: that is *Travel time down*. Up is usually slower than down.
+On venetian blinds, start the stopwatch at the press of the button, so the
+turning of the slats at the start is included. Measure two or three times and
+take the average; one decimal is enough.
+
+Limits of the estimate:
+
+- **It is an estimate.** The radio round trip of the stick varies (about
+  0.1–1 second), and soft start/stop motors move slower at the start and the
+  end, so expect a few percent of error; short moves (e.g. 90 % → 85 %) are the
+  least exact. Every end position resets the error.
+- **Movements with the remote are not timed.** Home Assistant learns about them
+  only at the next poll (at most 60 seconds later), without knowing when they
+  started. Until the next end position the position is unknown then, and
+  *Set position* answers "position unknown": open or close the cover fully once,
+  with Home Assistant or the remote. A remote movement that ends at the top or
+  the bottom simply shows 100 or 0.
+- **Venetian blinds:** the percentage is the height of the blind; the slats are
+  closed after a stop on the way down and open after a stop on the way up.
+- **Elero groups** do not get the time based *Set position*; their commands still
+  update the estimate of their covers.
+- If the STOP telegram is lost or Home Assistant restarts while the cover
+  moves, the cover goes to its end position, as with a plain UP or DOWN.
+
+Without travel times (the default) nothing changes.
+
+Requested in [#35](https://github.com/W00D00/home-assistant-elero/issues/35) by
+@bit72, @Schnabulation, @u20p17, @ma-ku and @thomaskonrad, and on the forum by
+Andy and nuki47. The idea follows the `TravelCalculator` of
+[xknx](https://github.com/XKNX/xknx).
 
 ### Position buttons
 
@@ -764,6 +837,15 @@ Since 4.15.0 the `elero_state` attribute of covers is deprecated; it will be
 removed in 5.0.0. Read the *Elero state* sensor of the cover instead, e.g.
 `{{ states('sensor.living_room_elero_state') }}`, then ignore the notice. See
 [Elero state sensor](#elero-state-sensor). Lights keep their attribute.
+
+**Can Home Assistant show and set a position in percent?**
+
+Yes, if you enter the travel times of the cover (*Change cover* → *Travel time
+up* / *down*, measured with a stopwatch). The position is then estimated from
+the time the cover moves, and `cover.set_cover_position` moves it and stops in
+time. This also makes *Stop* work in Apple Home. It is an estimate (a few
+percent), and movements with the remote are not timed. See
+[Position from travel time](#position-from-travel-time).
 
 ## Limitations
 
