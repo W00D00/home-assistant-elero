@@ -54,6 +54,7 @@ from .const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_MIDPOINT,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
@@ -68,6 +69,7 @@ from .const import (
     DEFAULT_STOPBITS,
     DEFAULT_SUPPORTED_FEATURES,
     DEFAULT_TILT_STEP,
+    DEFAULT_TRAVEL_MIDPOINT,
     DEFAULT_TRAVEL_TIME,
     DEFAULT_VENTILATION_POSITION,
     DOMAIN,
@@ -129,6 +131,8 @@ COVER_TRAVEL_SETTINGS = {
     CONF_TRAVEL_TIME_UP: DEFAULT_TRAVEL_TIME,
     CONF_TRAVEL_TIME_DOWN: DEFAULT_TRAVEL_TIME,
 }
+# Shown after the travel times in the cover form.
+COVER_TRAVEL_SHAPE_SETTINGS = {CONF_TRAVEL_MIDPOINT: DEFAULT_TRAVEL_MIDPOINT}
 
 
 def cover_settings(user_input: dict[str, Any]) -> dict[str, int | float]:
@@ -144,6 +148,12 @@ def cover_settings(user_input: dict[str, Any]) -> dict[str, int | float]:
         {
             key: round(float(user_input.get(key, default)), 1)
             for key, default in COVER_TRAVEL_SETTINGS.items()
+        }
+    )
+    settings.update(
+        {
+            key: int(user_input.get(key, default))
+            for key, default in COVER_TRAVEL_SHAPE_SETTINGS.items()
         }
     )
     return settings
@@ -698,6 +708,18 @@ def _cover_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
                 )
             )
             for key, default in COVER_TRAVEL_SETTINGS.items()
+        },
+        **{
+            vol.Required(key, default=defaults.get(key, default)): NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_PROGRAMMED_POSITION,
+                    max=MAX_PROGRAMMED_POSITION,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=NumberSelectorMode.BOX,
+                )
+            )
+            for key, default in COVER_TRAVEL_SHAPE_SETTINGS.items()
         },
     }
 

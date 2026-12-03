@@ -30,6 +30,7 @@ from custom_components.elero.const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_MIDPOINT,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
@@ -414,6 +415,7 @@ async def test_add_cover(
         CONF_TILT_STEP: 20,
         CONF_TRAVEL_TIME_UP: 0.0,
         CONF_TRAVEL_TIME_DOWN: 0.0,
+        CONF_TRAVEL_MIDPOINT: 50,
     }
     # The entry was reloaded; the cover and its device belong to the subentry.
     assert hass.states.get("cover.bathroom") is not None
@@ -504,6 +506,7 @@ async def test_reconfigure_cover_positions(
             CONF_TILT_STEP: 450.0,
             CONF_TRAVEL_TIME_UP: 24.55,
             CONF_TRAVEL_TIME_DOWN: 21.0,
+            CONF_TRAVEL_MIDPOINT: 33.0,
         },
     )
     assert result["reason"] == "reconfigure_successful"
@@ -521,6 +524,7 @@ async def test_reconfigure_cover_positions(
     assert entity._tilt_step == 450
     assert entity._travel.travel_time_up == 24.6
     assert entity._travel.travel_time_down == 21.0
+    assert entity._travel.midpoint == 33
 
     # The form shows the stored values next time.
     result = await _reconfigure(hass, config_entry, "cover", "Living room")

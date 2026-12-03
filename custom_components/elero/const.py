@@ -55,6 +55,7 @@ CONF_INTERMEDIATE_POSITION = "intermediate_position"
 CONF_TILT_STEP = "tilt_step"
 CONF_TRAVEL_TIME_UP = "travel_time_up"
 CONF_TRAVEL_TIME_DOWN = "travel_time_down"
+CONF_TRAVEL_MIDPOINT = "travel_midpoint"
 
 # Seconds between two state polls of all receivers of a transmitter. Every
 # poll is a radio telegram to the receiver and its answer; the Elero radio is
@@ -81,6 +82,8 @@ MIN_TILT_STEP = 0
 MAX_TILT_STEP = 10000
 # Full travel time of a cover in seconds (0 = no position estimate).
 DEFAULT_TRAVEL_TIME = 0
+# Position (%) after half of the travel time; 50 = the cover moves evenly.
+DEFAULT_TRAVEL_MIDPOINT = 50
 MIN_TRAVEL_TIME = 0
 MAX_TRAVEL_TIME = 300
 

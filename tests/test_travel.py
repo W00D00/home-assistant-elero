@@ -28,7 +28,11 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.elero.const import CONF_TRAVEL_TIME_DOWN, CONF_TRAVEL_TIME_UP
+from custom_components.elero.const import (
+    CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_TIME_DOWN,
+    CONF_TRAVEL_TIME_UP,
+)
 from custom_components.elero.transmitter import (
     COMMAND_SEND,
     PAYLOAD_DOWN,
@@ -78,10 +82,32 @@ def test_calculator() -> None:
     assert travel.position(5) is None
 
 
-def _entry(up: float = 20, down: float = 10) -> MockConfigEntry:
+def test_calculator_midpoint() -> None:
+    """A roller shutter at 33 % after half of the travel time."""
+    travel = TravelCalculator(20, 20, midpoint=33)
+    travel.set_position(100)
+    travel.start(DIRECTION_DOWN, 0)
+    assert travel.position(10) == pytest.approx(33)
+    assert travel.position(5) == pytest.approx(66.5)
+    assert travel.position(15) == pytest.approx(16.5)
+    # The same curve on the way up, and for the time to a position.
+    travel.set_position(0)
+    travel.start(DIRECTION_UP, 0)
+    assert travel.position(10) == pytest.approx(33)
+    assert travel.travel_time(100, 33) == pytest.approx(10)
+    assert travel.travel_time(100, 50) == pytest.approx(10 * 50 / 67)
+    travel.set_position(50)
+    assert travel.position(0) == pytest.approx(50)
+
+
+def _entry(
+    up: float = 20, down: float = 10, midpoint: int | None = None
+) -> MockConfigEntry:
     cover = cover_options(1, "Living room", features=["up", "down", "stop"])
     cover[CONF_TRAVEL_TIME_UP] = up
     cover[CONF_TRAVEL_TIME_DOWN] = down
+    if midpoint is not None:
+        cover[CONF_TRAVEL_MIDPOINT] = midpoint
     return elero_entry([cover])
 
 
@@ -329,3 +355,16 @@ async def test_group_command_moves_member_estimate(
     )
     await _wait(hass, clock, 5)
     assert _near(hass, 25)
+
+
+async def test_set_position_with_midpoint(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """With midpoint 33, 33 % is reached after half of the travel time."""
+    await _setup(hass, _entry(up=20, down=20, midpoint=33))
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 33})
+    await _wait(hass, clock, 9.8)
+    assert _payloads(stick) == [PAYLOAD_DOWN]
+    await _wait(hass, clock, 0.4)
+    assert _payloads(stick) == [PAYLOAD_DOWN, PAYLOAD_STOP]
+    assert _near(hass, 33)

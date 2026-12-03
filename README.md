@@ -177,10 +177,13 @@ its own:
   time the cover moves and can move it to any position, see
   [Position from travel time](#position-from-travel-time). If only one is set,
   it is used for both directions.
+- *Position at half travel time* (default 50 %): where the cover is after half
+  of its travel time, for covers that do not move evenly, such as roller
+  shutters. See [Position from travel time](#position-from-travel-time).
 
 **Change cover** (the ⚙ on the device page of the cover) changes its name, type,
 supported functions, ventilation and intermediate position, tilt step time and
-travel times.
+travel times and the position at half travel time.
 The channel cannot be changed; remove the cover and add it again on the other
 channel instead.
 
@@ -430,6 +433,16 @@ stops at the bottom: that is *Travel time down*. Up is usually slower than down.
 On venetian blinds, start the stopwatch at the press of the button, so the
 turning of the slats at the start is included. Measure two or three times and
 take the average; one decimal is enough.
+
+**Roller shutters do not move evenly.** At the top the curtain is rolled up
+thick, so it moves faster; at the bottom the last seconds only close the gaps
+between the slats. So after half of the travel time a roller shutter is often
+well below the middle (in a test, two thirds down). *Position at half travel
+time* corrects this: set the position to 50 % in Home Assistant, estimate where
+the cover stops (e.g. 33 % if it went two thirds down) and enter that value.
+The estimate then follows two straight lines through that point, in both
+directions. Leave 50 % for covers that move evenly, such as most venetian
+blinds.
 
 Limits of the estimate:
 

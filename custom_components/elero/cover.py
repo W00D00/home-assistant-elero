@@ -50,12 +50,14 @@ from .const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_MIDPOINT,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_INTERMEDIATE_POSITION,
     DEFAULT_TILT_STEP,
+    DEFAULT_TRAVEL_MIDPOINT,
     DEFAULT_TRAVEL_TIME,
     DEFAULT_VENTILATION_POSITION,
     DIRECTION_UP,
@@ -367,6 +369,7 @@ async def async_setup_entry(
             tilt_step=options.get(CONF_TILT_STEP, DEFAULT_TILT_STEP),
             travel_time_up=options.get(CONF_TRAVEL_TIME_UP, DEFAULT_TRAVEL_TIME),
             travel_time_down=options.get(CONF_TRAVEL_TIME_DOWN, DEFAULT_TRAVEL_TIME),
+            travel_midpoint=options.get(CONF_TRAVEL_MIDPOINT, DEFAULT_TRAVEL_MIDPOINT),
         )
         runtime.covers[cover.channel] = cover
         # Each cover belongs to its subentry, so its device links to the
@@ -554,6 +557,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         tilt_step: int = DEFAULT_TILT_STEP,
         travel_time_up: float = DEFAULT_TRAVEL_TIME,
         travel_time_down: float = DEFAULT_TRAVEL_TIME,
+        travel_midpoint: float = DEFAULT_TRAVEL_MIDPOINT,
     ) -> None:
         """Initialize the cover."""
         super().__init__(coordinator)
@@ -563,6 +567,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             self._travel = TravelCalculator(
                 travel_time_up or travel_time_down,
                 travel_time_down or travel_time_up,
+                travel_midpoint,
             )
         self._last_command_time: float | None = None
         self._cancel_travel_stop: CALLBACK_TYPE | None = None
