@@ -202,7 +202,7 @@
         "up": "Fel",
         "down": "Le",
         "stop": "Stop",
-        "set_position": "Pozíció beállítása (0 lent, szellőztető, köztes, 100 fent)",
+        "set_position": "Pozíció beállítása (0 lent, szellőztető, köztes, 100 fent; menetidővel bármilyen pozíció)",
         "open_tilt": "Lamella nyitása (köztes pozíció)",
         "close_tilt": "Lamella zárása (szellőztető pozíció)",
         "stop_tilt": "Lamella megállítása",

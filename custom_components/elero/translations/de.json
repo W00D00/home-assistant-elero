@@ -202,7 +202,7 @@
         "up": "Auf",
         "down": "Ab",
         "stop": "Stopp",
-        "set_position": "Position setzen (0 ab, Lüftung, Zwischenposition, 100 auf)",
+        "set_position": "Position setzen (0 ab, Lüftung, Zwischenposition, 100 auf; mit Fahrzeiten jede Position)",
         "open_tilt": "Lamellen öffnen (Zwischenposition)",
         "close_tilt": "Lamellen schließen (Lüftungsposition)",
         "stop_tilt": "Lamellen stoppen",
