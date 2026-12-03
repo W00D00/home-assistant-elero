@@ -76,12 +76,18 @@
             "supported_features": "Fonctionnalités prises en charge",
             "ventilation_position": "Position de ventilation",
             "intermediate_position": "Position intermédiaire",
-            "tilt_step": "Durée du pas d’inclinaison"
+            "tilt_step": "Durée du pas d’inclinaison",
+            "travel_time_up": "Temps de montée",
+            "travel_time_down": "Temps de descente",
+            "travel_midpoint": "Position à mi-temps de course"
           },
           "data_description": {
             "ventilation_position": "Position (%) affichée pour la position de ventilation/inclinaison programmée ; les curseurs de position et d’inclinaison l’utilisent aussi. Le récepteur indique seulement qu’il y est, pas où elle se trouve.",
             "intermediate_position": "Position (%) affichée pour la position intermédiaire programmée ; les curseurs de position et d’inclinaison l’utilisent aussi.",
-            "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames."
+            "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames.",
+            "travel_time_up": "Secondes nécessaires pour passer de complètement fermé à complètement ouvert. Avec un temps de course, la position est estimée à partir de la durée du mouvement et toute position peut être réglée (0 = désactivé, le récepteur ne signale alors que les fins de course et les positions programmées).",
+            "travel_time_down": "Secondes nécessaires pour passer de complètement ouvert à complètement fermé. Si un seul temps est indiqué, il sert pour les deux sens.",
+            "travel_midpoint": "Position (%) du volet après la moitié du temps de course, pour les volets qui ne se déplacent pas régulièrement : un volet roulant descend plus vite en haut (enroulement épais) et ne fait que fermer les jours entre les lames en bas. Pour la trouver, réglez la position sur 50 % et estimez où il s'arrête (par ex. 33 % s'il est descendu aux deux tiers). 50 = mouvement régulier."
           }
         },
         "reconfigure": {
@@ -92,12 +98,18 @@
             "supported_features": "Fonctionnalités prises en charge",
             "ventilation_position": "Position de ventilation",
             "intermediate_position": "Position intermédiaire",
-            "tilt_step": "Durée du pas d’inclinaison"
+            "tilt_step": "Durée du pas d’inclinaison",
+            "travel_time_up": "Temps de montée",
+            "travel_time_down": "Temps de descente",
+            "travel_midpoint": "Position à mi-temps de course"
           },
           "data_description": {
             "ventilation_position": "Position (%) affichée pour la position de ventilation/inclinaison programmée ; les curseurs de position et d’inclinaison l’utilisent aussi. Le récepteur indique seulement qu’il y est, pas où elle se trouve.",
             "intermediate_position": "Position (%) affichée pour la position intermédiaire programmée ; les curseurs de position et d’inclinaison l’utilisent aussi.",
-            "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames."
+            "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames.",
+            "travel_time_up": "Secondes nécessaires pour passer de complètement fermé à complètement ouvert. Avec un temps de course, la position est estimée à partir de la durée du mouvement et toute position peut être réglée (0 = désactivé, le récepteur ne signale alors que les fins de course et les positions programmées).",
+            "travel_time_down": "Secondes nécessaires pour passer de complètement ouvert à complètement fermé. Si un seul temps est indiqué, il sert pour les deux sens.",
+            "travel_midpoint": "Position (%) du volet après la moitié du temps de course, pour les volets qui ne se déplacent pas régulièrement : un volet roulant descend plus vite en haut (enroulement épais) et ne fait que fermer les jours entre les lames en bas. Pour la trouver, réglez la position sur 50 % et estimez où il s'arrête (par ex. 33 % s'il est descendu aux deux tiers). 50 = mouvement régulier."
           }
         }
       },
@@ -190,7 +202,7 @@
         "up": "Monter",
         "down": "Descendre",
         "stop": "Arrêter",
-        "set_position": "Définir la position (0 bas, aération, intermédiaire, 100 haut)",
+        "set_position": "Définir la position (0 bas, aération, intermédiaire, 100 haut ; toute position avec les temps de course)",
         "open_tilt": "Ouvrir l'inclinaison (position intermédiaire)",
         "close_tilt": "Fermer l'inclinaison (position d'aération)",
         "stop_tilt": "Arrêter l'inclinaison",
@@ -290,6 +302,9 @@
     },
     "cover_not_set_up": {
       "message": "Le volet Elero du canal {channel} n'est pas configuré."
+    },
+    "position_unknown": {
+      "message": "La position de {entity_id} est inconnue. Ouvrez ou fermez-le complètement une fois, puis la position pourra être réglée."
     },
     "update_failed": {
       "message": "Impossible d'interroger l'émetteur Elero {transmitter} : {error}"

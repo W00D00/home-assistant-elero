@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 
 from homeassistant.components.cover import (
+    ATTR_CURRENT_POSITION,
     ATTR_POSITION,
     ATTR_TILT_POSITION,
     PLATFORM_SCHEMA as COVER_PLATFORM_SCHEMA,
@@ -21,11 +24,19 @@ from homeassistant.const import (
     CONF_NAME,
     EVENT_STATE_CHANGED,
 )
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
@@ -39,10 +50,15 @@ from .const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_TIME_DOWN,
+    CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_INTERMEDIATE_POSITION,
     DEFAULT_TILT_STEP,
+    DEFAULT_TRAVEL_MIDPOINT,
+    DEFAULT_TRAVEL_TIME,
     DEFAULT_VENTILATION_POSITION,
     DIRECTION_UP,
     DOMAIN,
@@ -79,6 +95,11 @@ from .transmitter import (
     PAYLOAD_VENTILATION_POS_TILTING,
     EleroError,
     EleroTransmitter,
+)
+from .travel import (
+    DIRECTION_DOWN as TRAVEL_DOWN,
+    DIRECTION_UP as TRAVEL_UP,
+    TravelCalculator,
 )
 
 if TYPE_CHECKING:
@@ -158,6 +179,33 @@ STATE_MAP: dict[str, tuple[bool | None, bool, bool, int | None, int | None]] = {
 }
 
 ERROR_STATES = (INFO_BLOCKING, INFO_OVERHEATED, INFO_TIMEOUT)
+
+# Time based position estimate (covers with travel times).
+# Receiver states that end a movement in a known position.
+KNOWN_POSITION_STATES = frozenset(
+    {
+        INFO_TOP_POSITION_STOP,
+        INFO_BOTTOM_POSITION_STOP,
+        INFO_INTERMEDIATE_POSITION_STOP,
+        INFO_TILT_VENTILATION_POS_STOP,
+        INFO_TOP_POS_STOP_WICH_TILT_POS,
+        INFO_BOTTOM_POS_STOP_WICH_INT_POS,
+    }
+)
+TRAVEL_DIRECTIONS = {
+    INFO_START_TO_MOVE_UP: TRAVEL_UP,
+    INFO_MOVING_UP: TRAVEL_UP,
+    INFO_START_TO_MOVE_DOWN: TRAVEL_DOWN,
+    INFO_MOVING_DOWN: TRAVEL_DOWN,
+}
+# Seconds after a command of Home Assistant in which a moving receiver is
+# taken as moved by it. Later movements come from a remote: their start is
+# unknown, so the position is unknown until the next end position.
+TRAVEL_COMMAND_WINDOW = 120.0
+# How often the estimated position is written while the cover moves.
+TRAVEL_UPDATE_INTERVAL = timedelta(seconds=1)
+# A target closer than this (%) to the estimate needs no movement.
+TRAVEL_TOLERANCE = 1.0
 
 # Optimistic state after a command:
 # payload -> (closed, opening, closing, position, tilt position).
@@ -319,6 +367,9 @@ async def async_setup_entry(
                 CONF_INTERMEDIATE_POSITION, DEFAULT_INTERMEDIATE_POSITION
             ),
             tilt_step=options.get(CONF_TILT_STEP, DEFAULT_TILT_STEP),
+            travel_time_up=options.get(CONF_TRAVEL_TIME_UP, DEFAULT_TRAVEL_TIME),
+            travel_time_down=options.get(CONF_TRAVEL_TIME_DOWN, DEFAULT_TRAVEL_TIME),
+            travel_midpoint=options.get(CONF_TRAVEL_MIDPOINT, DEFAULT_TRAVEL_MIDPOINT),
         )
         runtime.covers[cover.channel] = cover
         # Each cover belongs to its subentry, so its device links to the
@@ -378,6 +429,9 @@ class _EleroCommands(CoverEntity):
     def apply_command_state(self, payload: int) -> None:
         raise NotImplementedError
 
+    def command_sent(self, payload: int) -> None:
+        raise NotImplementedError
+
     @callback
     def _async_write_states(self) -> None:
         raise NotImplementedError
@@ -409,6 +463,7 @@ class _EleroCommands(CoverEntity):
             ) from err
         else:
             coordinator.async_process_responses()
+            self.command_sent(payload)
             # The answer to a command may still show the old state, and real
             # sticks do not confirm group telegrams, so the receivers are
             # polled shortly after every command with a fresh fast poll
@@ -480,8 +535,13 @@ class _EleroCommands(CoverEntity):
         await self._async_send(PAYLOAD_STOP)
 
 
-class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands):
-    """Representation of an Elero cover on one transmitter channel."""
+class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEntity):
+    """Representation of an Elero cover on one transmitter channel.
+
+    With travel times, the position is estimated from the time the cover
+    moves (see TravelCalculator), and a position is set by moving and
+    stopping in time.
+    """
 
     _attr_has_entity_name = True
 
@@ -495,9 +555,23 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands):
         ventilation_position: int = DEFAULT_VENTILATION_POSITION,
         intermediate_position: int = DEFAULT_INTERMEDIATE_POSITION,
         tilt_step: int = DEFAULT_TILT_STEP,
+        travel_time_up: float = DEFAULT_TRAVEL_TIME,
+        travel_time_down: float = DEFAULT_TRAVEL_TIME,
+        travel_midpoint: float = DEFAULT_TRAVEL_MIDPOINT,
     ) -> None:
         """Initialize the cover."""
         super().__init__(coordinator)
+        # One travel time is enough: the other direction takes the same.
+        self._travel: TravelCalculator | None = None
+        if travel_time_up > 0 or travel_time_down > 0:
+            self._travel = TravelCalculator(
+                travel_time_up or travel_time_down,
+                travel_time_down or travel_time_up,
+                travel_midpoint,
+            )
+        self._last_command_time: float | None = None
+        self._cancel_travel_stop: CALLBACK_TYPE | None = None
+        self._cancel_travel_updates: CALLBACK_TYPE | None = None
         transmitter = coordinator.transmitter
         self._elero_coordinator = coordinator
         self._transmitter = transmitter
@@ -520,6 +594,8 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands):
         self._attr_name = None
         self._attr_device_class = ELERO_COVER_DEVICE_CLASSES[elero_device_class]
         self._attr_supported_features = features_from_names(supported_features)
+        if self._travel is not None:
+            self._attr_supported_features |= CoverEntityFeature.SET_POSITION
         self._attr_device_info = cover_device_info(
             transmitter, self._attr_unique_id, name, elero_device_class.capitalize()
         )
@@ -575,8 +651,10 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands):
         }
         if status in self._state_map:
             self._set_state(self._state_map[status])
+            self._travel_take_over(status)
             return
         self._set_unknown()
+        self._travel_take_over(status)
         if status in ERROR_STATES:
             _LOGGER.error(
                 "Transmitter '%s' ch %s: error response '%s'",
@@ -588,6 +666,180 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands):
     def apply_command_state(self, payload: int) -> None:
         """Set the optimistic state after a command."""
         self._set_state(self._command_state[payload])
+        # The answer to the command may report moving before command_sent.
+        self._last_command_time = self._now()
+        self._apply_travel()
+
+    # Time based position estimate.
+
+    def _now(self) -> float:
+        """Return the monotonic time (seconds), the clock of the timers."""
+        if self.hass is None:
+            return time.monotonic()
+        return self.hass.loop.time()
+
+    def command_sent(self, payload: int) -> None:
+        """Follow a command the stick has sent (time based estimate)."""
+        travel = self._travel
+        if travel is None:
+            return
+        self._cancel_timed_stop()
+        now = self._now()
+        self._last_command_time = now
+        if payload in (PAYLOAD_UP, PAYLOAD_DOWN):
+            travel.start(TRAVEL_UP if payload == PAYLOAD_UP else TRAVEL_DOWN, now)
+        else:
+            # STOP, or a programmed position the receiver reports when there.
+            travel.stop(now)
+        self._apply_travel()
+
+    def _travel_take_over(self, status: str | None) -> None:
+        """Update the estimate from an answer of the receiver."""
+        travel = self._travel
+        if travel is None:
+            return
+        now = self._now()
+        direction = TRAVEL_DIRECTIONS.get(status) if status else None
+        if status in KNOWN_POSITION_STATES:
+            self._cancel_timed_stop()
+            travel.set_position(self._state_map[status][3])
+        elif direction is not None:
+            if travel.direction != direction and not self._travel_at_end(direction):
+                if (
+                    self._last_command_time is not None
+                    and now - self._last_command_time < TRAVEL_COMMAND_WINDOW
+                ):
+                    travel.start(direction, now)
+                else:
+                    # Moved by a remote: where it started is unknown.
+                    travel.set_position(None)
+        elif travel.is_traveling:
+            # Stopped (by a remote or the STOP command), or an error.
+            travel.stop(now)
+        self._apply_travel()
+
+    def _apply_travel(self) -> None:
+        """Show the estimated position and keep it updated while moving."""
+        travel = self._travel
+        if travel is None:
+            return
+        now = self._now()
+        position = travel.position(now)
+        if travel.is_traveling and self._travel_at_end(travel.direction):
+            # The estimate is at the end; the receiver reports it soon.
+            travel.stop(now)
+        if travel.is_traveling:
+            self._attr_is_opening = travel.direction == TRAVEL_UP
+            self._attr_is_closing = travel.direction == TRAVEL_DOWN
+            if self._cancel_travel_updates is None and self.hass is not None:
+                self._cancel_travel_updates = async_track_time_interval(
+                    self.hass, self._async_travel_update, TRAVEL_UPDATE_INTERVAL
+                )
+        elif self._cancel_travel_updates is not None:
+            self._cancel_travel_updates()
+            self._cancel_travel_updates = None
+        if position is None:
+            self._attr_current_cover_position = None
+            return
+        self._attr_current_cover_position = round(position)
+        self._attr_is_closed = self._attr_current_cover_position == 0
+
+    def _travel_at_end(self, direction: int) -> bool:
+        """Return True if the estimate is at the end of a direction."""
+        assert self._travel is not None
+        position = self._travel.position(self._now())
+        if position is None:
+            return False
+        if direction == TRAVEL_UP:
+            return position >= 100
+        return position <= 0
+
+    @callback
+    def _async_travel_update(self, _now: datetime) -> None:
+        self._apply_travel()
+        self.async_write_ha_state()
+
+    def _cancel_timed_stop(self) -> None:
+        if self._cancel_travel_stop is not None:
+            self._cancel_travel_stop()
+            self._cancel_travel_stop = None
+
+    async def async_set_cover_position(self, **kwargs: Any) -> None:
+        """Move the cover to a position.
+
+        With travel times: move up or down and stop when the estimate
+        reaches the position. Otherwise the closest Elero position.
+        """
+        travel = self._travel
+        if travel is None:
+            await super().async_set_cover_position(**kwargs)
+            return
+        target = float(kwargs[ATTR_POSITION])
+        if target >= 100:
+            await self._async_send(PAYLOAD_UP)
+            return
+        if target <= 0:
+            await self._async_send(PAYLOAD_DOWN)
+            return
+        current = travel.position(self._now())
+        if current is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="position_unknown",
+                translation_placeholders={"entity_id": self.entity_id},
+            )
+        if abs(target - current) < TRAVEL_TOLERANCE:
+            if travel.is_traveling:
+                await self._async_send(PAYLOAD_STOP)
+            return
+        direction = TRAVEL_UP if target > current else TRAVEL_DOWN
+        if travel.direction != direction:
+            await self._async_send(
+                PAYLOAD_UP if direction == TRAVEL_UP else PAYLOAD_DOWN
+            )
+        else:
+            self._cancel_timed_stop()
+        current = travel.position(self._now())
+        if current is None or not travel.is_traveling:
+            return
+        self._cancel_travel_stop = async_call_later(
+            self.hass, travel.travel_time(current, target), self._async_timed_stop
+        )
+
+    @callback
+    def _async_timed_stop(self, _now: datetime) -> None:
+        """Stop the cover in the position set."""
+        self._cancel_travel_stop = None
+        self.hass.async_create_task(self._async_send_timed_stop(), eager_start=True)
+
+    async def _async_send_timed_stop(self) -> None:
+        try:
+            await self._async_send(PAYLOAD_STOP)
+        except HomeAssistantError as err:
+            _LOGGER.error("Could not stop %s in position: %s", self.entity_id, err)
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the estimated position after a restart."""
+        await super().async_added_to_hass()
+        travel = self._travel
+        if travel is None or travel.is_traveling:
+            return
+        if travel.position(self._now()) is None and (
+            last_state := await self.async_get_last_state()
+        ):
+            position = last_state.attributes.get(ATTR_CURRENT_POSITION)
+            if isinstance(position, (int, float)):
+                travel.set_position(float(position))
+                self._apply_travel()
+                self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Cancel the timers of the position estimate."""
+        self._cancel_timed_stop()
+        if self._cancel_travel_updates is not None:
+            self._cancel_travel_updates()
+            self._cancel_travel_updates = None
+        await super().async_will_remove_from_hass()
 
     def _set_state(
         self, state: tuple[bool | None, bool, bool, int | None, int | None]
@@ -706,6 +958,11 @@ class EleroGroupCover(_EleroCommands):
         """Set the optimistic state of all members."""
         for member in self._members:
             member.apply_command_state(payload)
+
+    def command_sent(self, payload: int) -> None:
+        """Let the members follow the command (time based estimate)."""
+        for member in self._members:
+            member.command_sent(payload)
 
     @callback
     def _async_write_states(self) -> None:

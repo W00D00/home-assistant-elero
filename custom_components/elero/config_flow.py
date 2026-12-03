@@ -54,6 +54,9 @@ from .const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_TIME_DOWN,
+    CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
     CONF_YAML_IMPORTED,
     CONNECTION_REMOTE,
@@ -66,15 +69,19 @@ from .const import (
     DEFAULT_STOPBITS,
     DEFAULT_SUPPORTED_FEATURES,
     DEFAULT_TILT_STEP,
+    DEFAULT_TRAVEL_MIDPOINT,
+    DEFAULT_TRAVEL_TIME,
     DEFAULT_VENTILATION_POSITION,
     DOMAIN,
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
     MAX_PROGRAMMED_POSITION,
     MAX_TILT_STEP,
+    MAX_TRAVEL_TIME,
     MIN_CHANNEL,
     MIN_PROGRAMMED_POSITION,
     MIN_TILT_STEP,
+    MIN_TRAVEL_TIME,
     SUBENTRY_COVER,
     SUBENTRY_GROUP,
     SUBENTRY_LIGHT,
@@ -119,12 +126,37 @@ COVER_POSITION_SETTINGS = {
 }
 
 
-def cover_settings(user_input: dict[str, Any]) -> dict[str, int]:
-    """Return the position and tilt step settings of a cover form as int."""
-    return {
+# Full travel times in seconds; 0 turns the time based position estimate off.
+COVER_TRAVEL_SETTINGS = {
+    CONF_TRAVEL_TIME_UP: DEFAULT_TRAVEL_TIME,
+    CONF_TRAVEL_TIME_DOWN: DEFAULT_TRAVEL_TIME,
+}
+# Shown after the travel times in the cover form.
+COVER_TRAVEL_SHAPE_SETTINGS = {CONF_TRAVEL_MIDPOINT: DEFAULT_TRAVEL_MIDPOINT}
+
+
+def cover_settings(user_input: dict[str, Any]) -> dict[str, int | float]:
+    """Return the position, tilt step and travel time settings of a cover form.
+
+    Positions and the tilt step are int, travel times float seconds.
+    """
+    settings: dict[str, int | float] = {
         key: int(user_input.get(key, default))
         for key, default in COVER_POSITION_SETTINGS.items()
     }
+    settings.update(
+        {
+            key: round(float(user_input.get(key, default)), 1)
+            for key, default in COVER_TRAVEL_SETTINGS.items()
+        }
+    )
+    settings.update(
+        {
+            key: int(user_input.get(key, default))
+            for key, default in COVER_TRAVEL_SHAPE_SETTINGS.items()
+        }
+    )
+    return settings
 
 
 def group_option(
@@ -664,6 +696,30 @@ def _cover_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
                 )
             )
             for key, default in COVER_POSITION_SETTINGS.items()
+        },
+        **{
+            vol.Required(key, default=defaults.get(key, default)): NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_TRAVEL_TIME,
+                    max=MAX_TRAVEL_TIME,
+                    step=0.1,
+                    unit_of_measurement="s",
+                    mode=NumberSelectorMode.BOX,
+                )
+            )
+            for key, default in COVER_TRAVEL_SETTINGS.items()
+        },
+        **{
+            vol.Required(key, default=defaults.get(key, default)): NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_PROGRAMMED_POSITION,
+                    max=MAX_PROGRAMMED_POSITION,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=NumberSelectorMode.BOX,
+                )
+            )
+            for key, default in COVER_TRAVEL_SHAPE_SETTINGS.items()
         },
     }
 

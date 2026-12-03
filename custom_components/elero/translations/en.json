@@ -76,12 +76,18 @@
             "supported_features": "Supported functions",
             "ventilation_position": "Ventilation position",
             "intermediate_position": "Intermediate position",
-            "tilt_step": "Tilt step time"
+            "tilt_step": "Tilt step time",
+            "travel_time_up": "Travel time up",
+            "travel_time_down": "Travel time down",
+            "travel_midpoint": "Position at half travel time"
           },
           "data_description": {
             "ventilation_position": "Position (%) shown for the programmed ventilation/tilting position; the position and tilt sliders also use it. The receiver only reports that it is there, not where it is.",
             "intermediate_position": "Position (%) shown for the programmed intermediate position; the position and tilt sliders also use it.",
-            "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little."
+            "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little.",
+            "travel_time_up": "Seconds the cover needs from fully closed to fully open. With a travel time, the position is estimated from the movement time and any position can be set (0 = off, then the receiver only reports end and programmed positions).",
+            "travel_time_down": "Seconds the cover needs from fully open to fully closed. If only one travel time is set, it is used for both directions.",
+            "travel_midpoint": "Where the cover is (%) after half of its travel time, for covers that do not move evenly: a roller shutter moves faster near the top (thick roll) and only closes the slat gaps at the bottom. Find it by setting the position to 50 % and estimating where it stops (e.g. 33 % if it went two thirds down). 50 = moves evenly."
           }
         },
         "reconfigure": {
@@ -92,12 +98,18 @@
             "supported_features": "Supported functions",
             "ventilation_position": "Ventilation position",
             "intermediate_position": "Intermediate position",
-            "tilt_step": "Tilt step time"
+            "tilt_step": "Tilt step time",
+            "travel_time_up": "Travel time up",
+            "travel_time_down": "Travel time down",
+            "travel_midpoint": "Position at half travel time"
           },
           "data_description": {
             "ventilation_position": "Position (%) shown for the programmed ventilation/tilting position; the position and tilt sliders also use it. The receiver only reports that it is there, not where it is.",
             "intermediate_position": "Position (%) shown for the programmed intermediate position; the position and tilt sliders also use it.",
-            "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little."
+            "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little.",
+            "travel_time_up": "Seconds the cover needs from fully closed to fully open. With a travel time, the position is estimated from the movement time and any position can be set (0 = off, then the receiver only reports end and programmed positions).",
+            "travel_time_down": "Seconds the cover needs from fully open to fully closed. If only one travel time is set, it is used for both directions.",
+            "travel_midpoint": "Where the cover is (%) after half of its travel time, for covers that do not move evenly: a roller shutter moves faster near the top (thick roll) and only closes the slat gaps at the bottom. Find it by setting the position to 50 % and estimating where it stops (e.g. 33 % if it went two thirds down). 50 = moves evenly."
           }
         }
       },
@@ -190,7 +202,7 @@
         "up": "Up",
         "down": "Down",
         "stop": "Stop",
-        "set_position": "Set position (0 down, ventilation, intermediate, 100 up)",
+        "set_position": "Set position (0 down, ventilation, intermediate, 100 up; any position with travel times)",
         "open_tilt": "Open tilt (intermediate position)",
         "close_tilt": "Close tilt (ventilation position)",
         "stop_tilt": "Stop tilt",
@@ -290,6 +302,9 @@
     },
     "cover_not_set_up": {
       "message": "The Elero cover on channel {channel} is not set up."
+    },
+    "position_unknown": {
+      "message": "The position of {entity_id} is unknown. Open or close it fully once, then the position can be set."
     },
     "update_failed": {
       "message": "Could not poll the Elero transmitter {transmitter}: {error}"
