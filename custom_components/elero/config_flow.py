@@ -54,7 +54,10 @@ from .const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_LEARNING,
     CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_SAMPLES_DOWN,
+    CONF_TRAVEL_SAMPLES_UP,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
@@ -69,6 +72,7 @@ from .const import (
     DEFAULT_STOPBITS,
     DEFAULT_SUPPORTED_FEATURES,
     DEFAULT_TILT_STEP,
+    DEFAULT_TRAVEL_LEARNING,
     DEFAULT_TRAVEL_MIDPOINT,
     DEFAULT_TRAVEL_TIME,
     DEFAULT_VENTILATION_POSITION,
@@ -135,12 +139,12 @@ COVER_TRAVEL_SETTINGS = {
 COVER_TRAVEL_SHAPE_SETTINGS = {CONF_TRAVEL_MIDPOINT: DEFAULT_TRAVEL_MIDPOINT}
 
 
-def cover_settings(user_input: dict[str, Any]) -> dict[str, int | float]:
+def cover_settings(user_input: dict[str, Any]) -> dict[str, int | float | bool]:
     """Return the position, tilt step and travel time settings of a cover form.
 
     Positions and the tilt step are int, travel times float seconds.
     """
-    settings: dict[str, int | float] = {
+    settings: dict[str, int | float | bool] = {
         key: int(user_input.get(key, default))
         for key, default in COVER_POSITION_SETTINGS.items()
     }
@@ -155,6 +159,9 @@ def cover_settings(user_input: dict[str, Any]) -> dict[str, int | float]:
             key: int(user_input.get(key, default))
             for key, default in COVER_TRAVEL_SHAPE_SETTINGS.items()
         }
+    )
+    settings[CONF_TRAVEL_LEARNING] = bool(
+        user_input.get(CONF_TRAVEL_LEARNING, DEFAULT_TRAVEL_LEARNING)
     )
     return settings
 
@@ -721,6 +728,10 @@ def _cover_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
             )
             for key, default in COVER_TRAVEL_SHAPE_SETTINGS.items()
         },
+        vol.Required(
+            CONF_TRAVEL_LEARNING,
+            default=defaults.get(CONF_TRAVEL_LEARNING, DEFAULT_TRAVEL_LEARNING),
+        ): BooleanSelector(),
     }
 
 
@@ -802,17 +813,23 @@ class CoverSubentryFlow(ConfigSubentryFlow):
         entry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
         if user_input is not None:
+            settings = cover_settings(user_input)
+            data_updates: dict[str, Any] = {
+                CONF_DEVICE_CLASS: _option_to_device_class(
+                    user_input[CONF_DEVICE_CLASS]
+                ),
+                CONF_SUPPORTED_FEATURES: user_input[CONF_SUPPORTED_FEATURES],
+                **settings,
+            }
+            # A travel time set by hand starts the learning anew from it.
+            for key, samples in (
+                (CONF_TRAVEL_TIME_UP, CONF_TRAVEL_SAMPLES_UP),
+                (CONF_TRAVEL_TIME_DOWN, CONF_TRAVEL_SAMPLES_DOWN),
+            ):
+                if settings[key] != subentry.data.get(key, DEFAULT_TRAVEL_TIME):
+                    data_updates[samples] = []
             return self.async_update_and_abort(
-                entry,
-                subentry,
-                title=user_input[CONF_NAME],
-                data_updates={
-                    CONF_DEVICE_CLASS: _option_to_device_class(
-                        user_input[CONF_DEVICE_CLASS]
-                    ),
-                    CONF_SUPPORTED_FEATURES: user_input[CONF_SUPPORTED_FEATURES],
-                    **cover_settings(user_input),
-                },
+                entry, subentry, title=user_input[CONF_NAME], data_updates=data_updates
             )
         defaults = {**subentry.data, CONF_NAME: subentry.title}
         return self.async_show_form(

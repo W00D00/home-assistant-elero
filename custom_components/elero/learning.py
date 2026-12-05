@@ -75,13 +75,17 @@ class TravelLearner:
     easy to test.
     """
 
-    def __init__(self) -> None:
-        """Initialize without measurements."""
+    def __init__(
+        self,
+        samples_up: list[float] | None = None,
+        samples_down: list[float] | None = None,
+    ) -> None:
+        """Initialize with the saved measurements, if any."""
         self._rest_status: str | None = None
         self._run: _Run | None = None
         self.samples: dict[int, deque[float]] = {
-            DIRECTION_UP: deque(maxlen=SAMPLES),
-            DIRECTION_DOWN: deque(maxlen=SAMPLES),
+            DIRECTION_UP: deque(samples_up or (), maxlen=SAMPLES),
+            DIRECTION_DOWN: deque(samples_down or (), maxlen=SAMPLES),
         }
         self.discarded: deque[dict[str, Any]] = deque(maxlen=DISCARDS)
 

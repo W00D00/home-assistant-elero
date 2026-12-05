@@ -30,7 +30,10 @@ from custom_components.elero.const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_LEARNING,
     CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_SAMPLES_DOWN,
+    CONF_TRAVEL_SAMPLES_UP,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
@@ -416,6 +419,7 @@ async def test_add_cover(
         CONF_TRAVEL_TIME_UP: 0.0,
         CONF_TRAVEL_TIME_DOWN: 0.0,
         CONF_TRAVEL_MIDPOINT: 50,
+        CONF_TRAVEL_LEARNING: True,
     }
     # The entry was reloaded; the cover and its device belong to the subentry.
     assert hass.states.get("cover.bathroom") is not None
@@ -507,6 +511,7 @@ async def test_reconfigure_cover_positions(
             CONF_TRAVEL_TIME_UP: 24.55,
             CONF_TRAVEL_TIME_DOWN: 21.0,
             CONF_TRAVEL_MIDPOINT: 33.0,
+            CONF_TRAVEL_LEARNING: False,
         },
     )
     assert result["reason"] == "reconfigure_successful"
@@ -518,6 +523,10 @@ async def test_reconfigure_cover_positions(
     assert cover.data[CONF_TILT_STEP] == 450
     assert cover.data[CONF_TRAVEL_TIME_UP] == 24.6
     assert cover.data[CONF_TRAVEL_TIME_DOWN] == 21.0
+    assert cover.data[CONF_TRAVEL_LEARNING] is False
+    # Travel times set by hand start the learning anew.
+    assert cover.data[CONF_TRAVEL_SAMPLES_UP] == []
+    assert cover.data[CONF_TRAVEL_SAMPLES_DOWN] == []
     # The reloaded cover uses them.
     entity = config_entry.runtime_data.covers[1]
     assert entity._ventilation_position == 90

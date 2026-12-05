@@ -16,7 +16,12 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 
-from custom_components.elero.const import CONF_TRAVEL_TIME_DOWN, CONF_TRAVEL_TIME_UP
+from custom_components.elero.const import (
+    CONF_TRAVEL_LEARNING,
+    CONF_TRAVEL_SAMPLES_DOWN,
+    CONF_TRAVEL_TIME_DOWN,
+    CONF_TRAVEL_TIME_UP,
+)
 from custom_components.elero.diagnostics import async_get_config_entry_diagnostics
 from custom_components.elero.learning import TravelLearner
 from custom_components.elero.transmitter import (
@@ -153,10 +158,11 @@ async def _wait(hass: HomeAssistant, clock: Clock, seconds: float) -> None:
         await hass.async_block_till_done(wait_background_tasks=True)
 
 
-def _entry(up: float = 0, down: float = 0) -> MockConfigEntry:
+def _entry(up: float = 0, down: float = 0, **settings: Any) -> MockConfigEntry:
     cover = cover_options(1, "Living room", features=["up", "down", "stop"])
     cover[CONF_TRAVEL_TIME_UP] = up
     cover[CONF_TRAVEL_TIME_DOWN] = down
+    cover.update(settings)
     return elero_entry([cover])
 
 
@@ -242,3 +248,101 @@ async def test_stop_is_no_run(
     assert learner.learned(DIRECTION_DOWN) is None
     # The answer to STOP or the command itself ends the run.
     assert learner.discarded[-1]["after_seconds"] == pytest.approx(5, abs=0.2)
+
+
+def _cover_data(entry: MockConfigEntry) -> dict[str, Any]:
+    return next(
+        dict(sub.data)
+        for sub in entry.subentries.values()
+        if sub.subentry_type == "cover"
+    )
+
+
+def _entity(hass: HomeAssistant) -> Any:
+    return hass.data["entity_components"][COVER_DOMAIN].get_entity(COVER)
+
+
+async def _run_down(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock, seconds: float
+) -> None:
+    """Close the cover from the top; it arrives after the seconds."""
+    stick.status[1] = STATUS_TOP
+    await _call(hass, SERVICE_CLOSE_COVER)
+    await _wait(hass, clock, seconds)
+    stick.status[1] = STATUS_BOTTOM
+    await _wait(hass, clock, 3)
+
+
+async def test_learned_time_saved_without_reload(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    stick.status[1] = STATUS_TOP
+    entry = _entry(up=20, down=20)
+    await _setup(hass, entry)
+    entity = _entity(hass)
+
+    await _run_down(hass, stick, clock, 19.05)
+    data = _cover_data(entry)
+    assert data[CONF_TRAVEL_TIME_DOWN] == pytest.approx(19, abs=0.3)
+    assert data[CONF_TRAVEL_SAMPLES_DOWN] == [pytest.approx(19, abs=0.3)]
+    assert data[CONF_TRAVEL_TIME_UP] == 20
+    # Taken over by the running cover, which was not reloaded.
+    await hass.async_block_till_done()
+    assert _entity(hass) is entity
+    assert entity._travel.travel_time_down == data[CONF_TRAVEL_TIME_DOWN]
+
+    # A change of other settings still reloads.
+    sub = next(iter(entry.subentries.values()))
+    hass.config_entries.async_update_subentry(
+        entry, sub, data={**sub.data, CONF_TRAVEL_LEARNING: False}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert _entity(hass) is not entity
+    # The measurements are kept.
+    assert (
+        list(_learner(hass).samples[DIRECTION_DOWN]) == data[CONF_TRAVEL_SAMPLES_DOWN]
+    )
+
+
+async def test_first_learned_time_enables_position(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """A cover without travel times gets them, and position control."""
+    stick.status[1] = STATUS_TOP
+    entry = _entry()
+    await _setup(hass, entry)
+    entity = _entity(hass)
+    assert entity._travel is None
+
+    await _run_down(hass, stick, clock, 15.05)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert _cover_data(entry)[CONF_TRAVEL_TIME_DOWN] == pytest.approx(15, abs=1.1)
+    # Reloaded with the travel time.
+    assert _entity(hass) is not entity
+    assert _entity(hass)._travel is not None
+
+
+async def test_learning_off(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    stick.status[1] = STATUS_TOP
+    entry = _entry(up=20, down=20, **{CONF_TRAVEL_LEARNING: False})
+    await _setup(hass, entry)
+    before = _cover_data(entry)
+    await _run_down(hass, stick, clock, 19.05)
+    # Measured for the diagnostics, but nothing is saved.
+    assert _learner(hass).learned(DIRECTION_DOWN) == pytest.approx(19, abs=0.3)
+    assert _cover_data(entry) == before
+
+
+async def test_small_change_keeps_time(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    stick.status[1] = STATUS_TOP
+    entry = _entry(up=20, down=19, **{CONF_TRAVEL_SAMPLES_DOWN: [19.0, 19.1]})
+    await _setup(hass, entry)
+    assert list(_learner(hass).samples[DIRECTION_DOWN]) == [19.0, 19.1]
+    await _run_down(hass, stick, clock, 19.05)
+    data = _cover_data(entry)
+    assert data[CONF_TRAVEL_TIME_DOWN] == 19
+    assert len(data[CONF_TRAVEL_SAMPLES_DOWN]) == 3

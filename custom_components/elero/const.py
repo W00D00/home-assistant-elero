@@ -56,6 +56,10 @@ CONF_TILT_STEP = "tilt_step"
 CONF_TRAVEL_TIME_UP = "travel_time_up"
 CONF_TRAVEL_TIME_DOWN = "travel_time_down"
 CONF_TRAVEL_MIDPOINT = "travel_midpoint"
+CONF_TRAVEL_LEARNING = "travel_learning"
+# Last good full run measurements (seconds), kept for the learned travel times.
+CONF_TRAVEL_SAMPLES_UP = "travel_samples_up"
+CONF_TRAVEL_SAMPLES_DOWN = "travel_samples_down"
 
 # Seconds between two state polls of all receivers of a transmitter. Every
 # poll is a radio telegram to the receiver and its answer; the Elero radio is
@@ -84,6 +88,8 @@ MAX_TILT_STEP = 10000
 DEFAULT_TRAVEL_TIME = 0
 # Position (%) after half of the travel time; 50 = the cover moves evenly.
 DEFAULT_TRAVEL_MIDPOINT = 50
+# Learn the travel times from full runs started by Home Assistant.
+DEFAULT_TRAVEL_LEARNING = True
 MIN_TRAVEL_TIME = 0
 MAX_TRAVEL_TIME = 300
 

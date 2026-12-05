@@ -50,13 +50,17 @@ from .const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
     CONF_TRANSMITTER_SERIAL_NUMBER,
+    CONF_TRAVEL_LEARNING,
     CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_SAMPLES_DOWN,
+    CONF_TRAVEL_SAMPLES_UP,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
     CONF_VENTILATION_POSITION,
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_INTERMEDIATE_POSITION,
     DEFAULT_TILT_STEP,
+    DEFAULT_TRAVEL_LEARNING,
     DEFAULT_TRAVEL_MIDPOINT,
     DEFAULT_TRAVEL_TIME,
     DEFAULT_VENTILATION_POSITION,
@@ -212,6 +216,8 @@ TRAVEL_TOLERANCE = 1.0
 # the arrival in the end position is known well. It stops this many
 # seconds after the expected arrival.
 END_POLL_INTERVAL = 0.5
+# A learned travel time is saved if it differs this much (seconds).
+LEARNED_MIN_CHANGE = 0.2
 END_POLL_FROM = 0.9
 END_POLL_EXTRA = 5.0
 
@@ -378,6 +384,10 @@ async def async_setup_entry(
             travel_time_up=options.get(CONF_TRAVEL_TIME_UP, DEFAULT_TRAVEL_TIME),
             travel_time_down=options.get(CONF_TRAVEL_TIME_DOWN, DEFAULT_TRAVEL_TIME),
             travel_midpoint=options.get(CONF_TRAVEL_MIDPOINT, DEFAULT_TRAVEL_MIDPOINT),
+            travel_learning=options.get(CONF_TRAVEL_LEARNING, DEFAULT_TRAVEL_LEARNING),
+            travel_samples_up=options.get(CONF_TRAVEL_SAMPLES_UP),
+            travel_samples_down=options.get(CONF_TRAVEL_SAMPLES_DOWN),
+            subentry_id=options[CONF_SUBENTRY_ID],
         )
         runtime.covers[cover.channel] = cover
         # Each cover belongs to its subentry, so its device links to the
@@ -566,6 +576,10 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         travel_time_up: float = DEFAULT_TRAVEL_TIME,
         travel_time_down: float = DEFAULT_TRAVEL_TIME,
         travel_midpoint: float = DEFAULT_TRAVEL_MIDPOINT,
+        travel_learning: bool = DEFAULT_TRAVEL_LEARNING,
+        travel_samples_up: list[float] | None = None,
+        travel_samples_down: list[float] | None = None,
+        subentry_id: str | None = None,
     ) -> None:
         """Initialize the cover."""
         super().__init__(coordinator)
@@ -580,7 +594,9 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         self._last_command_time: float | None = None
         self._cancel_travel_stop: CALLBACK_TYPE | None = None
         self._cancel_end_poll: CALLBACK_TYPE | None = None
-        self.travel_learner = TravelLearner()
+        self.travel_learner = TravelLearner(travel_samples_up, travel_samples_down)
+        self._travel_learning = travel_learning
+        self._subentry_id = subentry_id
         self._cancel_travel_updates: CALLBACK_TYPE | None = None
         transmitter = coordinator.transmitter
         self._elero_coordinator = coordinator
@@ -780,15 +796,62 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         self._schedule_end_poll()
 
     def _learn_response(self, status: str | None) -> None:
-        measured = self.travel_learner.response(status, self._now())
-        if measured is not None:
-            _LOGGER.debug(
-                "Transmitter '%s' ch %s: full run measured in %.1f s, learned %s",
-                self._transmitter.serial_number,
-                self.channel,
-                measured,
-                self.travel_learner.as_dict(),
+        learner = self.travel_learner
+        direction = learner.measuring
+        measured = learner.response(status, self._now())
+        if measured is None or direction is None:
+            return
+        _LOGGER.debug(
+            "Transmitter '%s' ch %s: full run measured in %.1f s, learned %s",
+            self._transmitter.serial_number,
+            self.channel,
+            measured,
+            learner.as_dict(),
+        )
+        if self._travel_learning:
+            self._save_learned(direction)
+
+    def _save_learned(self, direction: int) -> None:
+        """Save the measurements and the learned travel time of a direction.
+
+        The cover settings show the learned time. A cover with travel times
+        takes it over at once; the entry is not reloaded for it (see
+        _async_update_listener). A cover without travel times is reloaded
+        and gets position control.
+        """
+        if self.hass is None or self._subentry_id is None:
+            return
+        entry = self.coordinator.config_entry
+        subentry = entry.subentries.get(self._subentry_id)
+        if subentry is None:
+            return
+        if direction == TRAVEL_UP:
+            time_key, samples_key = CONF_TRAVEL_TIME_UP, CONF_TRAVEL_SAMPLES_UP
+        else:
+            time_key, samples_key = CONF_TRAVEL_TIME_DOWN, CONF_TRAVEL_SAMPLES_DOWN
+        learner = self.travel_learner
+        data = {
+            **subentry.data,
+            samples_key: [round(sample, 2) for sample in learner.samples[direction]],
+        }
+        learned = learner.learned(direction)
+        current = subentry.data.get(time_key, DEFAULT_TRAVEL_TIME)
+        if learned is not None and abs(learned - current) >= LEARNED_MIN_CHANGE:
+            data[time_key] = learned
+            _LOGGER.info(
+                "Learned travel time %s of %s: %s s (was %s s)",
+                "up" if direction == TRAVEL_UP else "down",
+                self.entity_id,
+                learned,
+                current,
             )
+            travel = self._travel
+            if travel is not None and current:
+                if direction == TRAVEL_UP:
+                    travel.travel_time_up = learned
+                else:
+                    travel.travel_time_down = learned
+        self.hass.config_entries.async_update_subentry(entry, subentry, data=data)
 
     def _expected_travel_time(self, direction: int) -> float | None:
         """Return the travel time expected for a full run."""

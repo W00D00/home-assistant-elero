@@ -46,6 +46,10 @@ from .const import (
     CONF_SUPPORTED_FEATURES,
     CONF_TRANSMITTER_SERIAL_NUMBER,
     CONF_TRANSMITTERS,
+    CONF_TRAVEL_SAMPLES_DOWN,
+    CONF_TRAVEL_SAMPLES_UP,
+    CONF_TRAVEL_TIME_DOWN,
+    CONF_TRAVEL_TIME_UP,
     CONNECTION_REMOTE,
     CONNECTION_SERIAL,
     DEFAULT_BAUDRATE,
@@ -141,6 +145,9 @@ class EleroRuntimeData:
     covers: dict[int, Any] = field(default_factory=dict)
     # Configured channels missing on the stick at the last check.
     untaught_channels: frozenset[int] = frozenset()
+    # The configuration the entities were set up with (see
+    # _async_update_listener).
+    config: tuple[Any, ...] = ()
 
 
 type EleroConfigEntry = ConfigEntry[EleroRuntimeData]
@@ -634,7 +641,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EleroConfigEntry) -> boo
         hass, entry, transmitter, list(_configured_channels(entry))
     )
     entry.runtime_data = EleroRuntimeData(
-        transmitter=transmitter, coordinator=coordinator
+        transmitter=transmitter, coordinator=coordinator, config=_config(entry)
     )
 
     try:
@@ -940,8 +947,64 @@ def _async_move_to_cover_devices(
         _LOGGER.debug("Moved Elero entity %s to its own device", entity.entity_id)
 
 
+# Cover settings the covers change themselves while running.
+LEARNED_KEYS = frozenset(
+    {
+        CONF_TRAVEL_TIME_UP,
+        CONF_TRAVEL_TIME_DOWN,
+        CONF_TRAVEL_SAMPLES_UP,
+        CONF_TRAVEL_SAMPLES_DOWN,
+    }
+)
+LEARNED_TIMES = (CONF_TRAVEL_TIME_UP, CONF_TRAVEL_TIME_DOWN)
+
+
+def _config(entry: EleroConfigEntry) -> tuple[Any, ...]:
+    """Return the configuration of an entry, to compare it after a change."""
+    return (
+        dict(entry.data),
+        dict(entry.options),
+        {
+            subentry_id: (sub.subentry_type, sub.title, dict(sub.data))
+            for subentry_id, sub in entry.subentries.items()
+        },
+    )
+
+
+def _only_learned(old: tuple[Any, ...], new: tuple[Any, ...]) -> bool:
+    """Return True if only learned travel times changed, which need no reload.
+
+    A cover takes over a learned travel time itself; only one that had no
+    travel time yet needs a reload, as it gets position control.
+    """
+    if not old or old[:2] != new[:2] or old[2].keys() != new[2].keys():
+        return False
+    for subentry_id, (subentry_type, title, data) in new[2].items():
+        old_type, old_title, old_data = old[2][subentry_id]
+        if (subentry_type, title) != (old_type, old_title):
+            return False
+        changed = {
+            key
+            for key in old_data.keys() | data.keys()
+            if old_data.get(key) != data.get(key)
+        }
+        if not changed <= LEARNED_KEYS:
+            return False
+        if any(key in changed and not old_data.get(key) for key in LEARNED_TIMES):
+            return False
+    return True
+
+
 async def _async_update_listener(hass: HomeAssistant, entry: EleroConfigEntry) -> None:
-    """Reload the entry when a cover, group or light (subentry) changes."""
+    """Reload the entry when a cover, group or light (subentry) changes.
+
+    Not when a cover only learned its travel times (see learning.py).
+    """
+    runtime = entry.runtime_data
+    config = _config(entry)
+    if _only_learned(runtime.config, config):
+        runtime.config = config
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 
