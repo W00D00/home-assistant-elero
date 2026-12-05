@@ -918,6 +918,29 @@ time. This also makes *Stop* work in Apple Home. It is an estimate (a few
 percent), and movements with the remote are not timed. See
 [Position from travel time](#position-from-travel-time).
 
+**Does it work with the Centero Home gateway?**
+
+No, this integration talks only to the Elero Transmitter Stick over USB (or
+ser2net). For the Centero Home gateway there is a separate integration that
+uses the gateway's local network interface:
+[homeassistant-CenteroHome](https://github.com/riptide94/homeassistant-CenteroHome)
+by [riptide94](https://github.com/riptide94) (installed as a HACS custom
+repository; not tested here). See also
+[#50](https://github.com/W00D00/home-assistant-elero/issues/50).
+
+**Can the integration use the quiet (whisper) drive of newer motors?**
+
+Not at the moment. Some newer Elero motors can travel slower and quieter, and
+the Centero Home gateway has separate "silent up" and "silent down" commands
+for them (codes `19` and `1A` in the
+[gateway notes of homeassistant-CenteroHome](https://github.com/riptide94/homeassistant-CenteroHome/blob/main/doc/elero-gateway-requests.md)).
+The documentation of the Transmitter Stick, however, lists only up, down, stop,
+intermediate and ventilation (tilt), and the radio command for the quiet drive
+is not known, so the integration cannot send it. Where a motor lets you switch
+the quiet mode on in the motor itself (see its manual), it applies to every
+command, also from the stick. See also
+[#53](https://github.com/W00D00/home-assistant-elero/issues/53).
+
 ## Limitations
 
 - **Group commands:** according to the documentation of the stick, one command can
