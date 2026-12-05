@@ -11,7 +11,8 @@ rolling doors.
 - USB stick or a stick on another machine over the network (ser2net)
 - Up, down, stop, intermediate position and ventilation / tilting position
 - Optional position in percent from the travel time of a cover, so any position
-  can be set ([Position from travel time](#position-from-travel-time))
+  can be set; the travel times are learned from full runs, no stopwatch needed
+  ([Position from travel time](#position-from-travel-time))
 - A state sensor per cover with the raw Elero state (e.g. blocked, overheated)
 - Optional buttons per cover for the ventilation and intermediate positions, for
   dashboards and voice assistants ([Position buttons](#position-buttons))
@@ -176,15 +177,20 @@ its own:
   With a travel time, Home Assistant estimates the position in percent from the
   time the cover moves and can move it to any position, see
   [Position from travel time](#position-from-travel-time). If only one is set,
-  it is used for both directions.
+  it is used for both directions. With *Learn travel times* on, they are filled
+  in and kept up to date automatically.
 - *Position at half travel time* (default 50 %): where the cover is after half
   of its travel time, for covers that do not move evenly, such as roller
   shutters. See [Position from travel time](#position-from-travel-time).
+- *Learn travel times* (default on): measure every full run from one end
+  position to the other started by Home Assistant and save the travel times
+  learned from them. Turn it off to keep travel times set by hand. See
+  [Learning the travel times](#learning-the-travel-times).
 
 **Change cover** (the ⚙ on the device page of the cover) changes its name, type,
 supported functions, ventilation and intermediate position, tilt step time and
-travel times and the position at half travel time.
-The channel cannot be changed; remove the cover and add it again on the other
+travel times, the position at half travel time and the learning of the travel
+times. The channel cannot be changed; remove the cover and add it again on the other
 channel instead.
 
 **Deleting a cover** removes its entities and device. Elero groups keep their
@@ -192,7 +198,8 @@ other covers; a group that would be left with fewer than two covers is removed
 as well.
 
 After every change the transmitter is reloaded, so the change takes effect at
-once, without a restart of Home Assistant.
+once, without a restart of Home Assistant. A learned travel time is saved
+without a reload: the cover takes it over at once.
 
 ### 3. Elero groups (experimental)
 
@@ -426,7 +433,12 @@ With the travel times of a cover set (*Change cover* → *Travel time up* /
 - **The *Set position* function is added automatically**; you do not have to
   select it in *Supported functions*.
 
-How to measure the travel times: move the cover fully to the bottom with the
+The travel times are learned automatically (see
+[Learning the travel times](#learning-the-travel-times)): open and close the
+cover fully once with Home Assistant, and it has them. You can also measure
+them yourself and enter them.
+
+How to measure the travel times by hand: move the cover fully to the bottom with the
 remote, wait until it stops, then press UP and measure with a stopwatch until it
 stops at the top: that is *Travel time up*. Then press DOWN and measure until it
 stops at the bottom: that is *Travel time down*. Up is usually slower than down.
@@ -463,12 +475,56 @@ Limits of the estimate:
 - If the STOP telegram is lost or Home Assistant restarts while the cover
   moves, the cover goes to its end position, as with a plain UP or DOWN.
 
-Without travel times (the default) nothing changes.
+Without travel times (the default) nothing changes, until the cover has been
+opened or closed fully with Home Assistant and has learned them.
+
+#### Learning the travel times
+
+Measuring with a stopwatch is tedious with many covers, and the travel time
+changes a little with the weather (motors are slower in the cold). So every
+full run is a measurement:
+
+- **Which runs count:** a run started by Home Assistant (button, automation,
+  voice assistant, group) in a confirmed end position that goes to the other
+  end position without any other command, STOP, programmed position or error on
+  the way. Opening in the morning and closing in the evening are just that.
+  Runs started with the remote never count, as Home Assistant does not know
+  when they started.
+- **How it is measured:** from the moment the stick confirmed the command to
+  the arrival in the end position. The receiver only answers when asked, so
+  around the expected arrival (from 90 % of the travel time on) it is asked
+  every half second instead of every 2 seconds, and the middle between the last
+  "moving" and the first end position answer is taken as the arrival. Some
+  motors back off a little right after reaching the top to relieve the curtain
+  and report "moving down" for a moment; that answer marks the arrival too.
+- **What is saved:** the median of the last five good runs of each direction,
+  so one bad run does not spoil it. It is written into *Travel time up* /
+  *Travel time down* of the cover when it differs by 0.2 seconds or more, and
+  the cover uses it at once, without a reload. The runs are saved with it, so
+  they survive a restart.
+- **A cover without travel times** gets them after its first full run, and
+  with them the position in percent and *Set position*.
+- **Dropped runs:** a run that differs more than 15 % from the learned time, or
+  whose arrival is not clear (more than 3 seconds between the last two
+  answers), is dropped. The [diagnostics](#diagnostics) list the runs, the
+  learned times and the last dropped runs with the reason.
+- **Turning it off:** switch off *Learn travel times* in *Change cover* to keep
+  travel times set by hand. Changing a travel time by hand while learning is on
+  starts the learning anew from it.
+
+How exact it is: on a test installation, runs of the same cover differed by
+up to 1.5 seconds on a 22 second roller shutter (going down) and by less than
+1 second on a 68 second venetian blind; the median of five runs evens this
+out to about 1–2 % of the position. *Position at half
+travel time* cannot be learned, as the receiver reports nothing in the
+middle; set it by hand.
 
 Requested in [#35](https://github.com/W00D00/home-assistant-elero/issues/35) by
 @bit72, @Schnabulation, @u20p17, @ma-ku and @thomaskonrad, and on the forum by
 Andy and nuki47. The idea follows the `TravelCalculator` of
-[xknx](https://github.com/XKNX/xknx).
+[xknx](https://github.com/XKNX/xknx). Learning the travel times was suggested in
+[#83](https://github.com/W00D00/home-assistant-elero/issues/83) by @u20p17,
+after the calibration of Shelly cover devices.
 
 ### Position buttons
 
@@ -674,7 +730,8 @@ settings of the transmitter and of its covers, groups and lights, the channels
 taught to the stick, the channels missing on it, the last state and
 availability of every cover, and the polling: interval, whether the last cycle
 worked (and its error), the channels being polled fast right now and the last
-answer of every channel. The network address of a remote (ser2net)
+answer of every channel, and per cover the learning of the travel times
+(the runs, the learned times and the last dropped runs). The network address of a remote (ser2net)
 transmitter is replaced by `**REDACTED**`. Please attach this file to the issue.
 
 ### Channels not taught to the stick
@@ -853,8 +910,9 @@ removed in 5.0.0. Read the *Elero state* sensor of the cover instead, e.g.
 
 **Can Home Assistant show and set a position in percent?**
 
-Yes, if you enter the travel times of the cover (*Change cover* → *Travel time
-up* / *down*, measured with a stopwatch). The position is then estimated from
+Yes, once the cover has travel times. They are learned automatically from the
+first full opening and closing with Home Assistant, or you enter them yourself
+(*Change cover* → *Travel time up* / *down*). The position is then estimated from
 the time the cover moves, and `cover.set_cover_position` moves it and stops in
 time. This also makes *Stop* work in Apple Home. It is an estimate (a few
 percent), and movements with the remote are not timed. See
@@ -1096,3 +1154,6 @@ Thanks to everyone who has contributed to this integration:
   [Home Assistant community forum](https://community.home-assistant.io/t/more-buttons-in-gui-to-control-a-shutter-intermediate-ventilation-percent/167382)):
   asked for ventilation and intermediate buttons on dashboards and with Alexa,
   which led to the position buttons (version 4.9.0)
+- [u20p17](https://github.com/u20p17): suggested learning the travel times
+  automatically, after the calibration of Shelly cover devices
+  ([#83](https://github.com/W00D00/home-assistant-elero/issues/83), version 4.17.0)
