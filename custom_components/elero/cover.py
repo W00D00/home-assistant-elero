@@ -585,6 +585,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         super().__init__(coordinator)
         # One travel time is enough: the other direction takes the same.
         self._travel: TravelCalculator | None = None
+        self._travel_midpoint = travel_midpoint
         if travel_time_up > 0 or travel_time_down > 0:
             self._travel = TravelCalculator(
                 travel_time_up or travel_time_down,
@@ -814,10 +815,10 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
     def _save_learned(self, direction: int) -> None:
         """Save the measurements and the learned travel time of a direction.
 
-        The cover settings show the learned time. A cover with travel times
-        takes it over at once; the entry is not reloaded for it (see
-        _async_update_listener). A cover without travel times is reloaded
-        and gets position control.
+        The cover settings show the learned time, and the cover takes it over
+        at once; the entry is not reloaded for it (see _async_update_listener),
+        which would also drop the runs other covers are measuring. A cover
+        without travel times gets position control with its first one.
         """
         if self.hass is None or self._subentry_id is None:
             return
@@ -846,11 +847,14 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
                 current,
             )
             travel = self._travel
-            if travel is not None and current:
-                if direction == TRAVEL_UP:
-                    travel.travel_time_up = learned
-                else:
-                    travel.travel_time_down = learned
+            if travel is None:
+                # The other direction takes the same until it is learned.
+                self._travel = TravelCalculator(learned, learned, self._travel_midpoint)
+                self._attr_supported_features |= CoverEntityFeature.SET_POSITION
+            elif direction == TRAVEL_UP:
+                travel.travel_time_up = learned
+            else:
+                travel.travel_time_down = learned
         self.hass.config_entries.async_update_subentry(entry, subentry, data=data)
 
     def _expected_travel_time(self, direction: int) -> float | None:

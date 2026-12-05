@@ -503,7 +503,8 @@ full run is a measurement:
   the cover uses it at once, without a reload. The runs are saved with it, so
   they survive a restart.
 - **A cover without travel times** gets them after its first full run, and
-  with them the position in percent and *Set position*.
+  with them the position in percent and *Set position*, at once and without a
+  reload.
 - **Dropped runs:** a run that differs more than 15 % from the learned time, or
   whose arrival is not clear (more than 3 seconds between the last two
   answers), is dropped. The [diagnostics](#diagnostics) list the runs, the
