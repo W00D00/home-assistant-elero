@@ -73,6 +73,7 @@ from .const import (
     receiver_device_info,
 )
 from .coordinator import EleroCoordinator
+from .learning import TravelLearner
 from .transmitter import (
     INFO_BLOCKING,
     INFO_BOTTOM_POS_STOP_WICH_INT_POS,
@@ -206,6 +207,13 @@ TRAVEL_COMMAND_WINDOW = 120.0
 TRAVEL_UPDATE_INTERVAL = timedelta(seconds=1)
 # A target closer than this (%) to the estimate needs no movement.
 TRAVEL_TOLERANCE = 1.0
+# While a full run is measured (see learning.py), the receiver is polled
+# this often (seconds) from this share of the expected travel time on, so
+# the arrival in the end position is known well. It stops this many
+# seconds after the expected arrival.
+END_POLL_INTERVAL = 0.5
+END_POLL_FROM = 0.9
+END_POLL_EXTRA = 5.0
 
 # Optimistic state after a command:
 # payload -> (closed, opening, closing, position, tilt position).
@@ -571,6 +579,8 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             )
         self._last_command_time: float | None = None
         self._cancel_travel_stop: CALLBACK_TYPE | None = None
+        self._cancel_end_poll: CALLBACK_TYPE | None = None
+        self.travel_learner = TravelLearner()
         self._cancel_travel_updates: CALLBACK_TYPE | None = None
         transmitter = coordinator.transmitter
         self._elero_coordinator = coordinator
@@ -645,6 +655,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             return
         self._seen_serial = state.serial
         status = state.status
+        self._learn_response(status)
         self._attr_extra_state_attributes = {
             ATTR_CHANNELS: [self.channel],
             ATTR_ELERO_STATE: status,
@@ -680,6 +691,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
 
     def command_sent(self, payload: int) -> None:
         """Follow a command the stick has sent (time based estimate)."""
+        self._learn_command(payload)
         travel = self._travel
         if travel is None:
             return
@@ -759,6 +771,70 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         self._apply_travel()
         self.async_write_ha_state()
 
+    # Learning the travel times from full runs (see learning.py).
+
+    def _learn_command(self, payload: int) -> None:
+        learner = self.travel_learner
+        direction = {PAYLOAD_UP: TRAVEL_UP, PAYLOAD_DOWN: TRAVEL_DOWN}.get(payload)
+        learner.command(direction, self._now())
+        self._schedule_end_poll()
+
+    def _learn_response(self, status: str | None) -> None:
+        measured = self.travel_learner.response(status, self._now())
+        if measured is not None:
+            _LOGGER.debug(
+                "Transmitter '%s' ch %s: full run measured in %.1f s, learned %s",
+                self._transmitter.serial_number,
+                self.channel,
+                measured,
+                self.travel_learner.as_dict(),
+            )
+
+    def _expected_travel_time(self, direction: int) -> float | None:
+        """Return the travel time expected for a full run."""
+        if learned := self.travel_learner.learned(direction):
+            return learned
+        travel = self._travel
+        if travel is None:
+            return None
+        if direction == TRAVEL_UP:
+            return travel.travel_time_up
+        return travel.travel_time_down
+
+    def _stop_end_poll(self) -> None:
+        if self._cancel_end_poll is not None:
+            self._cancel_end_poll()
+            self._cancel_end_poll = None
+
+    def _schedule_end_poll(self) -> None:
+        """Poll often around the expected arrival of a measured run."""
+        self._stop_end_poll()
+        learner = self.travel_learner
+        direction = learner.measuring
+        if direction is None or self.hass is None:
+            return
+        expected = self._expected_travel_time(direction)
+        elapsed = learner.elapsed(self._now())
+        if not expected or elapsed is None or elapsed > expected + END_POLL_EXTRA:
+            return
+        delay = max(END_POLL_INTERVAL, expected * END_POLL_FROM - elapsed)
+        self._cancel_end_poll = async_call_later(self.hass, delay, self._async_end_poll)
+
+    @callback
+    def _async_end_poll(self, _now: datetime) -> None:
+        self._cancel_end_poll = None
+        if self.travel_learner.measuring is None:
+            return
+        self.coordinator.config_entry.async_create_background_task(
+            self.hass,
+            self._async_end_poll_run(),
+            name=f"{self.entity_id} end position poll",
+        )
+
+    async def _async_end_poll_run(self) -> None:
+        await self.coordinator.async_poll_channel(self.channel)
+        self._schedule_end_poll()
+
     def _cancel_timed_stop(self) -> None:
         if self._cancel_travel_stop is not None:
             self._cancel_travel_stop()
@@ -836,6 +912,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
     async def async_will_remove_from_hass(self) -> None:
         """Cancel the timers of the position estimate."""
         self._cancel_timed_stop()
+        self._stop_end_poll()
         if self._cancel_travel_updates is not None:
             self._cancel_travel_updates()
             self._cancel_travel_updates = None

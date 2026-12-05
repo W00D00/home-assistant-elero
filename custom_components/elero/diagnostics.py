@@ -67,6 +67,7 @@ async def async_get_config_entry_diagnostics(
                 "entity_id": cover.entity_id,
                 "available": cover.available,
                 "elero_state": cover.elero_state,
+                "travel_learning": cover.travel_learner.as_dict(),
             }
             for channel, cover in sorted(runtime.covers.items())
         },

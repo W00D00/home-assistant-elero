@@ -49,6 +49,14 @@ async def test_diagnostics(
         "entity_id": "cover.living_room",
         "available": True,
         "elero_state": "top position stop",
+        "travel_learning": {
+            "measuring": None,
+            "learned_up": None,
+            "learned_down": None,
+            "samples_up": [],
+            "samples_down": [],
+            "discarded": [],
+        },
     }
     assert result["covers"]["2"]["elero_state"] == "bottom position stop"
     assert result["polling"] == {
