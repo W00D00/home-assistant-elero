@@ -79,7 +79,8 @@
             "tilt_step": "Wendeschritt-Zeit",
             "travel_time_up": "Fahrzeit auf",
             "travel_time_down": "Fahrzeit ab",
-            "travel_midpoint": "Position bei halber Fahrzeit"
+            "travel_midpoint": "Position bei halber Fahrzeit",
+            "travel_learning": "Fahrzeiten lernen"
           },
           "data_description": {
             "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
@@ -87,7 +88,8 @@
             "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden.",
             "travel_time_up": "Sekunden, die der Behang von ganz geschlossen bis ganz offen braucht. Mit einer Fahrzeit wird die Position aus der Fahrdauer geschätzt und jede Position kann angefahren werden (0 = aus, dann meldet der Empfänger nur End- und programmierte Positionen).",
             "travel_time_down": "Sekunden, die der Behang von ganz offen bis ganz geschlossen braucht. Ist nur eine Fahrzeit gesetzt, gilt sie für beide Richtungen.",
-            "travel_midpoint": "Wo der Behang (%) nach der halben Fahrzeit steht, für Behänge, die nicht gleichmäßig fahren: ein Rollladen fährt oben (dicker Wickel) schneller und schließt unten nur noch die Lamellenspalten. Ermitteln: Position auf 50 % setzen und schätzen, wo er stoppt (z. B. 33 %, wenn er zwei Drittel herunterfuhr). 50 = fährt gleichmäßig."
+            "travel_midpoint": "Wo der Behang (%) nach der halben Fahrzeit steht, für Behänge, die nicht gleichmäßig fahren: ein Rollladen fährt oben (dicker Wickel) schneller und schließt unten nur noch die Lamellenspalten. Ermitteln: Position auf 50 % setzen und schätzen, wo er stoppt (z. B. 33 %, wenn er zwei Drittel herunterfuhr). 50 = fährt gleichmäßig.",
+            "travel_learning": "Jede von Home Assistant gestartete volle Fahrt von einer Endlage zur anderen (z. B. morgens öffnen, abends schließen) wird gemessen, und die Fahrzeiten oben werden mit dem Median der letzten fünf Fahrten aktuell gehalten. Ein Behang ohne Fahrzeiten bekommt sie nach seinen ersten vollen Fahrten. Mit der Fernbedienung gestartete Fahrten werden nicht verwendet. Ausschalten, um von Hand eingestellte Fahrzeiten zu behalten."
           }
         },
         "reconfigure": {
@@ -101,7 +103,8 @@
             "tilt_step": "Wendeschritt-Zeit",
             "travel_time_up": "Fahrzeit auf",
             "travel_time_down": "Fahrzeit ab",
-            "travel_midpoint": "Position bei halber Fahrzeit"
+            "travel_midpoint": "Position bei halber Fahrzeit",
+            "travel_learning": "Fahrzeiten lernen"
           },
           "data_description": {
             "ventilation_position": "Position (%), die für die programmierte Lüftungs-/Wendeposition angezeigt wird; auch der Positions- und der Neigungsregler nutzen sie. Der Empfänger meldet nur, dass er dort ist, nicht wo.",
@@ -109,7 +112,8 @@
             "tilt_step": "Standardzeit zwischen AUF/AB und STOPP der Aktion Wendeschritt (elero.tilt_step), z. B. um die Lamellen ein wenig zu wenden.",
             "travel_time_up": "Sekunden, die der Behang von ganz geschlossen bis ganz offen braucht. Mit einer Fahrzeit wird die Position aus der Fahrdauer geschätzt und jede Position kann angefahren werden (0 = aus, dann meldet der Empfänger nur End- und programmierte Positionen).",
             "travel_time_down": "Sekunden, die der Behang von ganz offen bis ganz geschlossen braucht. Ist nur eine Fahrzeit gesetzt, gilt sie für beide Richtungen.",
-            "travel_midpoint": "Wo der Behang (%) nach der halben Fahrzeit steht, für Behänge, die nicht gleichmäßig fahren: ein Rollladen fährt oben (dicker Wickel) schneller und schließt unten nur noch die Lamellenspalten. Ermitteln: Position auf 50 % setzen und schätzen, wo er stoppt (z. B. 33 %, wenn er zwei Drittel herunterfuhr). 50 = fährt gleichmäßig."
+            "travel_midpoint": "Wo der Behang (%) nach der halben Fahrzeit steht, für Behänge, die nicht gleichmäßig fahren: ein Rollladen fährt oben (dicker Wickel) schneller und schließt unten nur noch die Lamellenspalten. Ermitteln: Position auf 50 % setzen und schätzen, wo er stoppt (z. B. 33 %, wenn er zwei Drittel herunterfuhr). 50 = fährt gleichmäßig.",
+            "travel_learning": "Jede von Home Assistant gestartete volle Fahrt von einer Endlage zur anderen (z. B. morgens öffnen, abends schließen) wird gemessen, und die Fahrzeiten oben werden mit dem Median der letzten fünf Fahrten aktuell gehalten. Ein Behang ohne Fahrzeiten bekommt sie nach seinen ersten vollen Fahrten. Mit der Fernbedienung gestartete Fahrten werden nicht verwendet. Ausschalten, um von Hand eingestellte Fahrzeiten zu behalten."
           }
         }
       },
