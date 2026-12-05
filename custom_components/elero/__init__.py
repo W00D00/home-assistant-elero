@@ -956,7 +956,6 @@ LEARNED_KEYS = frozenset(
         CONF_TRAVEL_SAMPLES_DOWN,
     }
 )
-LEARNED_TIMES = (CONF_TRAVEL_TIME_UP, CONF_TRAVEL_TIME_DOWN)
 
 
 def _config(entry: EleroConfigEntry) -> tuple[Any, ...]:
@@ -974,8 +973,8 @@ def _config(entry: EleroConfigEntry) -> tuple[Any, ...]:
 def _only_learned(old: tuple[Any, ...], new: tuple[Any, ...]) -> bool:
     """Return True if only learned travel times changed, which need no reload.
 
-    A cover takes over a learned travel time itself; only one that had no
-    travel time yet needs a reload, as it gets position control.
+    A cover takes over a learned travel time itself. A reload would also drop
+    the runs the other covers are measuring right now.
     """
     if not old or old[:2] != new[:2] or old[2].keys() != new[2].keys():
         return False
@@ -989,8 +988,6 @@ def _only_learned(old: tuple[Any, ...], new: tuple[Any, ...]) -> bool:
             if old_data.get(key) != data.get(key)
         }
         if not changed <= LEARNED_KEYS:
-            return False
-        if any(key in changed and not old_data.get(key) for key in LEARNED_TIMES):
             return False
     return True
 

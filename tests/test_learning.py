@@ -7,9 +7,14 @@ from typing import Any
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.components.cover import DOMAIN as COVER_DOMAIN
+from homeassistant.components.cover import (
+    ATTR_CURRENT_POSITION,
+    DOMAIN as COVER_DOMAIN,
+    CoverEntityFeature,
+)
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    ATTR_SUPPORTED_FEATURES,
     SERVICE_CLOSE_COVER,
     SERVICE_OPEN_COVER,
     SERVICE_STOP_COVER,
@@ -329,13 +334,22 @@ async def test_first_learned_time_enables_position(
     await _setup(hass, entry)
     entity = _entity(hass)
     assert entity._travel is None
+    assert not (
+        hass.states.get(COVER).attributes[ATTR_SUPPORTED_FEATURES]
+        & CoverEntityFeature.SET_POSITION
+    )
 
     await _run_down(hass, stick, clock, 15.05)
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert _cover_data(entry)[CONF_TRAVEL_TIME_DOWN] == pytest.approx(15, abs=1.1)
-    # Reloaded with the travel time.
-    assert _entity(hass) is not entity
-    assert _entity(hass)._travel is not None
+    learned = _cover_data(entry)[CONF_TRAVEL_TIME_DOWN]
+    assert learned == pytest.approx(15, abs=1.1)
+    # Taken over without a reload, which would drop the runs of other covers.
+    assert _entity(hass) is entity
+    assert entity._travel.travel_time_down == learned
+    assert entity._travel.travel_time_up == learned
+    state = hass.states.get(COVER)
+    assert state.attributes[ATTR_SUPPORTED_FEATURES] & CoverEntityFeature.SET_POSITION
+    assert state.attributes[ATTR_CURRENT_POSITION] == 0
 
 
 async def test_learning_off(
@@ -362,3 +376,34 @@ async def test_small_change_keeps_time(
     data = _cover_data(entry)
     assert data[CONF_TRAVEL_TIME_DOWN] == 19
     assert len(data[CONF_TRAVEL_SAMPLES_DOWN]) == 3
+
+
+async def test_first_learned_time_keeps_other_runs(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """A cover learning its first travel time does not drop another's run."""
+    first = cover_options(1, "Living room", features=["up", "down", "stop"])
+    second = cover_options(2, "Kitchen", features=["up", "down", "stop"])
+    second[CONF_TRAVEL_TIME_UP] = second[CONF_TRAVEL_TIME_DOWN] = 30
+    entry = elero_entry([first, second])
+    stick.status[1] = stick.status[2] = STATUS_TOP
+    await _setup(hass, entry)
+    components = hass.data["entity_components"][COVER_DOMAIN]
+    for entity_id in ("cover.kitchen", COVER):
+        await hass.services.async_call(
+            COVER_DOMAIN,
+            SERVICE_CLOSE_COVER,
+            {ATTR_ENTITY_ID: entity_id},
+            blocking=True,
+        )
+    await _wait(hass, clock, 15.05)
+    stick.status[1] = STATUS_BOTTOM
+    await _wait(hass, clock, 3)
+    assert components.get_entity(COVER).travel_learner.learned(DIRECTION_DOWN)
+    await _wait(hass, clock, 9)
+    stick.status[2] = STATUS_BOTTOM
+    await _wait(hass, clock, 3)
+    learned = components.get_entity("cover.kitchen").travel_learner.learned(
+        DIRECTION_DOWN
+    )
+    assert learned == pytest.approx(27, abs=1.1)
