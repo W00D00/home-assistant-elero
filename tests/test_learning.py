@@ -66,6 +66,17 @@ def test_full_run_down() -> None:
     assert learner.response(INFO_TOP_POSITION_STOP, 62) == pytest.approx(21.75)
 
 
+def test_backing_off_at_the_top() -> None:
+    """The motor reports moving down for a moment after reaching the top."""
+    learner = _learner_at(INFO_BOTTOM_POSITION_STOP)
+    learner.command(DIRECTION_UP, 0)
+    learner.response(INFO_MOVING_UP, 21.5)
+    learner.response(INFO_MOVING_DOWN, 22.0)
+    learner.response(INFO_MOVING_DOWN, 22.5)
+    # Arrived between 21.5 and 22.0, not when the end position is reported.
+    assert learner.response(INFO_TOP_POSITION_STOP, 23.1) == pytest.approx(21.75)
+
+
 def test_median_of_last_runs() -> None:
     learner = _learner_at(INFO_TOP_POSITION_STOP)
     now = 0.0
@@ -105,6 +116,11 @@ def test_no_run(start: str, direction: int | None) -> None:
         ([(5, INFO_BLOCKING)], "answer"),
         ([(5, INFO_INTERMEDIATE_POSITION_STOP)], "answer"),
         ([(5, INFO_MOVING_UP)], "other way"),
+        (
+            [(5, INFO_MOVING_DOWN), (6, INFO_MOVING_UP), (7, INFO_MOVING_DOWN)],
+            "other way",
+        ),
+        ([(5, INFO_MOVING_DOWN), (6, INFO_MOVING_UP), (7, INFO_BLOCKING)], "answer"),
         ([(20, INFO_BOTTOM_POSITION_STOP)], "no moving answer"),
         ([(10, INFO_MOVING_DOWN), (20, INFO_BOTTOM_POSITION_STOP)], "unclear"),
         ([(0.2, INFO_MOVING_DOWN), (0.6, INFO_BOTTOM_POSITION_STOP)], "implausible"),

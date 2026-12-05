@@ -7,6 +7,10 @@ command, and the arrival lies between the last poll that reported "moving"
 and the first poll that reported the other end position. The middle of
 that window is taken as the arrival.
 
+Some motors back off a little right after reaching the top end position
+to relieve the curtain: they report moving the other way for a moment and
+then the end position. That answer marks the arrival as well.
+
 A run counts only if it started in a confirmed end position and nothing
 interrupted it: no other command, no stop, no programmed position, no error.
 Runs started by a remote are never measured, as their start is unknown.
@@ -66,6 +70,8 @@ class _Run:
     direction: int
     start: float
     last_moving: float | None = None
+    # First answer of moving back from the end position (relief).
+    backing_off: float | None = None
 
 
 class TravelLearner:
@@ -140,10 +146,14 @@ class TravelLearner:
         if run is None:
             return None
         if moving is not None:
-            if moving != run.direction:
-                self._discard("moved the other way", now)
-            else:
+            if moving == run.direction and run.backing_off is None:
                 run.last_moving = now
+            elif moving != run.direction and run.last_moving is not None:
+                # Arrived and backing off; the end position follows.
+                if run.backing_off is None:
+                    run.backing_off = now
+            else:
+                self._discard("moved the other way", now)
             return None
         end = TOP_STATES if run.direction == DIRECTION_UP else BOTTOM_STATES
         if status not in end:
@@ -153,11 +163,12 @@ class TravelLearner:
         if run.last_moving is None:
             self._discard("no moving answer before the end position", now)
             return None
-        window = now - run.last_moving
+        arrived = now if run.backing_off is None else run.backing_off
+        window = arrived - run.last_moving
         if window > MAX_WINDOW:
             self._discard(f"arrival unclear ({window:.1f} s)", now)
             return None
-        measured = (run.last_moving + now) / 2 - run.start
+        measured = (run.last_moving + arrived) / 2 - run.start
         if not MIN_TIME <= measured <= MAX_TIME:
             self._discard(f"implausible {measured:.1f} s", now)
             return None
