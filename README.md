@@ -149,6 +149,11 @@ its own:
   your receiver supports: for example, the tilt functions make sense for venetian
   blinds and for receivers that have an intermediate or ventilation position
   programmed.
+- *Inverted direction (top = closed)* (default off): for awnings and other
+  covers that are closed in their top end position. The top end position is then
+  shown as closed (0 %) and the bottom end position as open (100 %), *open*
+  sends DOWN and *close* sends UP. See
+  [Awnings: inverted direction](#awnings-inverted-direction).
 - *Ventilation position* (default 25 %) and *Intermediate position* (default
   75 %): where the programmed ventilation/tilting and intermediate positions of
   this receiver are, in percent (1–99, 0 = bottom, 100 = top). The receiver only
@@ -188,7 +193,7 @@ its own:
   [Learning the travel times](#learning-the-travel-times).
 
 **Change cover** (the ⚙ on the device page of the cover) changes its name, type,
-supported functions, ventilation and intermediate position, tilt step time and
+supported functions, the inverted direction, ventilation and intermediate position, tilt step time and
 travel times, the position at half travel time and the learning of the travel
 times. The channel cannot be changed; remove the cover and add it again on the other
 channel instead.
@@ -527,6 +532,42 @@ Andy and nuki47. The idea follows the `TravelCalculator` of
 [#83](https://github.com/W00D00/home-assistant-elero/issues/83) by @u20p17,
 after the calibration of Shelly cover devices.
 
+### Awnings: inverted direction
+
+Elero receivers report their *top* and *bottom* end position, and Home Assistant
+shows the top end position as open (100 %) and the bottom as closed (0 %). That
+is right for blinds and roller shutters, but on most awnings the UP button of the
+remote rolls the fabric in: the top end position is the closed awning. Turn on
+*Inverted direction (top = closed)* in the cover settings (⚙ on the device page
+of the cover) for such a cover. Then:
+
+| Receiver reports / command            | Shown in Home Assistant            |
+| ------------------------------------- | ---------------------------------- |
+| Top end position (`top_position_stop`) | Closed, 0 %                        |
+| Bottom end position (`bottom_position_stop`) | Open, 100 %                 |
+| Moving up / moving down               | Closing / opening                  |
+| *Open* / *Close*                      | sends DOWN / UP                    |
+| Position slider 0 / 100 %             | sends UP / DOWN                    |
+
+- The *Ventilation position* and *Intermediate position* (%) are on the same
+  inverted scale: set them as the slider should show them (0 % = rolled in).
+- With [travel times](#position-from-travel-time), the position in percent and
+  the position slider are inverted as well. *Travel time up* and *Travel time
+  down* keep the directions of the motor: *up* is the time with the UP button
+  of the remote (rolling in), *down* the time with the DOWN button (rolling
+  out). [Learning](#learning-the-travel-times) works the same way.
+- The [tilt step](#tilt-step-turning-the-slats-a-little) action, the
+  [position buttons](#position-buttons) and the
+  [Elero state sensor](#elero-state-sensor) are not inverted: they name the
+  directions and states of the motor.
+- An [Elero group](#3-elero-groups-experimental) sends one telegram to all its
+  covers, so it inverts *open* and *close* only if all its covers have the
+  setting on. Put covers with and without it in different groups; a mixed group
+  follows the covers without it, and a warning is logged.
+- It is off by default, so nothing changes after updating. Turn it on only if
+  your awning shows *open* when it is rolled in. If you have inverted the state
+  with template covers before, those are no longer needed.
+
 ### Position buttons
 
 Dashboards and voice assistants usually offer only open, close, stop and a
@@ -856,6 +897,12 @@ the distance between the stick and the receiver; with a USB extension cable the
 stick can be placed more centrally. Debug logging shows every telegram and every
 retry (see [Connection problems](#connection-problems)).
 
+**My awning shows *open* when it is rolled in. Can this be inverted?**
+
+Yes: turn on *Inverted direction (top = closed)* in the settings of the cover
+(⚙ on its device page). The top end position is then closed and *open* rolls the
+awning out; see [Awnings: inverted direction](#awnings-inverted-direction).
+
 **A cover is unavailable and there is a notice *Elero channels not taught to the stick*.**
 
 The receiver is not taught to that channel of the stick (any more), for example
@@ -1181,3 +1228,6 @@ Thanks to everyone who has contributed to this integration:
 - [u20p17](https://github.com/u20p17): suggested learning the travel times
   automatically, after the calibration of Shelly cover devices
   ([#83](https://github.com/W00D00/home-assistant-elero/issues/83), version 4.17.0)
+- [hf31](https://github.com/hf31): asked for awnings that show the top end
+  position as closed, which led to the inverted direction setting
+  ([#88](https://github.com/W00D00/home-assistant-elero/issues/88), version 4.18.0)

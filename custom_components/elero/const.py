@@ -57,6 +57,8 @@ CONF_TRAVEL_TIME_UP = "travel_time_up"
 CONF_TRAVEL_TIME_DOWN = "travel_time_down"
 CONF_TRAVEL_MIDPOINT = "travel_midpoint"
 CONF_TRAVEL_LEARNING = "travel_learning"
+# Top end position = closed (awnings: UP retracts the fabric).
+CONF_INVERT_DIRECTION = "invert_direction"
 # Last good full run measurements (seconds), kept for the learned travel times.
 CONF_TRAVEL_SAMPLES_UP = "travel_samples_up"
 CONF_TRAVEL_SAMPLES_DOWN = "travel_samples_down"
@@ -90,6 +92,8 @@ DEFAULT_TRAVEL_TIME = 0
 DEFAULT_TRAVEL_MIDPOINT = 50
 # Learn the travel times from full runs started by Home Assistant.
 DEFAULT_TRAVEL_LEARNING = True
+# Off: top end position = open, the behaviour before 4.18.0.
+DEFAULT_INVERT_DIRECTION = False
 MIN_TRAVEL_TIME = 0
 MAX_TRAVEL_TIME = 300
 

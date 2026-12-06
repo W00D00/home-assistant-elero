@@ -46,6 +46,7 @@ from .const import (
     CONF_GROUP_ID,
     CONF_GROUPS,
     CONF_INTERMEDIATE_POSITION,
+    CONF_INVERT_DIRECTION,
     CONF_LIGHTS,
     CONF_PARITY,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
@@ -68,6 +69,7 @@ from .const import (
     DEFAULT_BYTESIZE,
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_INTERMEDIATE_POSITION,
+    DEFAULT_INVERT_DIRECTION,
     DEFAULT_PARITY,
     DEFAULT_STOPBITS,
     DEFAULT_SUPPORTED_FEATURES,
@@ -162,6 +164,9 @@ def cover_settings(user_input: dict[str, Any]) -> dict[str, int | float | bool]:
     )
     settings[CONF_TRAVEL_LEARNING] = bool(
         user_input.get(CONF_TRAVEL_LEARNING, DEFAULT_TRAVEL_LEARNING)
+    )
+    settings[CONF_INVERT_DIRECTION] = bool(
+        user_input.get(CONF_INVERT_DIRECTION, DEFAULT_INVERT_DIRECTION)
     )
     return settings
 
@@ -688,6 +693,10 @@ def _cover_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
                 defaults.get(CONF_SUPPORTED_FEATURES, DEFAULT_SUPPORTED_FEATURES)
             ),
         ): _features_selector(),
+        vol.Required(
+            CONF_INVERT_DIRECTION,
+            default=defaults.get(CONF_INVERT_DIRECTION, DEFAULT_INVERT_DIRECTION),
+        ): BooleanSelector(),
         **{
             vol.Required(key, default=defaults.get(key, default)): NumberSelector(
                 NumberSelectorConfig(

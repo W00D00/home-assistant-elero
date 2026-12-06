@@ -26,6 +26,7 @@ from custom_components.elero.const import (
     CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_INTERMEDIATE_POSITION,
+    CONF_INVERT_DIRECTION,
     CONF_REMOTE_TRANSMITTERS_ADDRESS,
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
@@ -420,6 +421,7 @@ async def test_add_cover(
         CONF_TRAVEL_TIME_DOWN: 0.0,
         CONF_TRAVEL_MIDPOINT: 50,
         CONF_TRAVEL_LEARNING: True,
+        CONF_INVERT_DIRECTION: False,
     }
     # The entry was reloaded; the cover and its device belong to the subentry.
     assert hass.states.get("cover.bathroom") is not None
