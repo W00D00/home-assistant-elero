@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from typing import Any
 
@@ -486,3 +487,22 @@ async def test_late_moving_report_after_stop(
     stick.status[1] = STATUS_STOPPED_UNDEFINED
     await _wait(hass, clock, 3)
     assert _near(hass, 25)
+
+
+async def test_timed_stop_debug_log(
+    hass: HomeAssistant,
+    stick: FakeStick,
+    clock: Clock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The timing of a timed STOP is in the debug log (issue #90)."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.elero")
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 40})
+    await _wait(hass, clock, 8.2)
+    assert "set position 40.0 from 0.0 (100 = top), up for 8.00 s" in caplog.text
+    assert "timed stop, timer" in caplog.text
+    assert "timed stop written" in caplog.text
+    assert "target 40.0" in caplog.text
+    assert "waited 0.00 s for the line" in caplog.text

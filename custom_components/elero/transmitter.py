@@ -571,8 +571,11 @@ class EleroTransmitter:
         """
         written_at: float | None = None
         for attempt in range(1, ATTEMPTS + 1):
+            # Timing for the debug log: waiting for the line, then the answer.
+            asked_at = time.monotonic()
             try:
                 with self._lock.hold(priority):
+                    line_wait = time.monotonic() - asked_at
                     if on_start is not None:
                         on_start()
                         on_start = None
@@ -590,6 +593,7 @@ class EleroTransmitter:
                         written_at = time.monotonic()
                         self._serial.write(bytes_data)
                         ser_resp = self._serial.read(resp_length)
+                        answer_time = time.monotonic() - written_at
                     except (serial.SerialException, OSError):
                         # Reconnect while holding the lock, then retry.
                         self.init_serial_port()
@@ -622,7 +626,8 @@ class EleroTransmitter:
             resp = self._parse_response(ser_resp, channels)
             _LOGGER.debug(
                 "Sent '%s' to transmitter '%s' ch(s) %s, serial command %s, "
-                "response %s, status '%s' from ch(s) %s, attempt %s",
+                "response %s, status '%s' from ch(s) %s, attempt %s, "
+                "waited %.2f s for the line, answer after %.2f s",
                 command_text,
                 self._serial_number,
                 channels,
@@ -631,6 +636,8 @@ class EleroTransmitter:
                 resp["status"],
                 sorted(resp["chs"]),
                 attempt,
+                line_wait,
+                answer_time,
             )
             if command_text == COMMAND_CHECK_TEXT:
                 # Channel 16 is not usable on the stick.

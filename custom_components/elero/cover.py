@@ -660,6 +660,9 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             )
         self._last_command_time: float | None = None
         self._last_command_payload: int | None = None
+        # Loop time and target of the timed STOP ahead (debug log).
+        self._timed_stop_due: float | None = None
+        self._timed_stop_target: float | None = None
         # While a command is sent, its answer must not move the estimate:
         # command_sent does that with the write time of the command.
         self._command_pending = False
@@ -807,6 +810,18 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         now = self._now() - sent_age
         self._last_command_time = now
         self._last_command_payload = payload
+        if payload == PAYLOAD_STOP and self._timed_stop_due is not None:
+            position = travel.position(now)
+            _LOGGER.debug(
+                "%s: timed stop written %.2f s after it was due (answer %.2f s "
+                "later), estimate %s, target %s",
+                self.entity_id,
+                now - self._timed_stop_due,
+                sent_age,
+                None if position is None else round(position, 1),
+                self._timed_stop_target,
+            )
+        self._timed_stop_due = None
         if payload in (PAYLOAD_UP, PAYLOAD_DOWN):
             travel.start(TRAVEL_UP if payload == PAYLOAD_UP else TRAVEL_DOWN, now)
         else:
@@ -1072,6 +1087,16 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         if current is None or not travel.is_traveling:
             return
         delay = travel.travel_time(current, target)
+        self._timed_stop_due = self._now() + delay
+        self._timed_stop_target = target
+        _LOGGER.debug(
+            "%s: set position %s from %.1f (100 = top), %s for %.2f s",
+            self.entity_id,
+            target,
+            current,
+            "up" if travel.direction == TRAVEL_UP else "down",
+            delay,
+        )
         self._cancel_travel_stop = async_call_later(
             self.hass, delay, self._async_timed_stop
         )
@@ -1082,6 +1107,12 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
     def _async_timed_stop(self, _now: datetime) -> None:
         """Stop the cover in the position set."""
         self._cancel_travel_stop = None
+        if self._timed_stop_due is not None:
+            _LOGGER.debug(
+                "%s: timed stop, timer %.2f s late",
+                self.entity_id,
+                self._now() - self._timed_stop_due,
+            )
         self.hass.async_create_task(self._async_send_timed_stop(), eager_start=True)
 
     async def _async_send_timed_stop(self) -> None:
