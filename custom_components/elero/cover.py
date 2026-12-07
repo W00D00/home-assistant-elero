@@ -46,6 +46,7 @@ from .const import (
     CONF_CHANNELS,
     CONF_GROUP_ID,
     CONF_INTERMEDIATE_POSITION,
+    CONF_INVERT_DIRECTION,
     CONF_SUBENTRY_ID,
     CONF_SUPPORTED_FEATURES,
     CONF_TILT_STEP,
@@ -59,6 +60,7 @@ from .const import (
     CONF_VENTILATION_POSITION,
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_INTERMEDIATE_POSITION,
+    DEFAULT_INVERT_DIRECTION,
     DEFAULT_TILT_STEP,
     DEFAULT_TRAVEL_LEARNING,
     DEFAULT_TRAVEL_MIDPOINT,
@@ -279,19 +281,20 @@ def position_to_payload(
     position: int,
     ventilation: int = DEFAULT_VENTILATION_POSITION,
     intermediate: int = DEFAULT_INTERMEDIATE_POSITION,
+    inverted: bool = False,
 ) -> int:
     """Map a slider position to the Elero command of the closest position.
 
-    0 = down, 100 = up, plus the ventilation/tilt and intermediate positions
-    of the cover (default 25 and 75). Halfway between two positions, the
-    lower one wins.
+    0 = down, 100 = up (inverted: 0 = up, 100 = down), plus the
+    ventilation/tilt and intermediate positions of the cover (default 25 and
+    75). Halfway between two positions, the lower one wins.
     """
     targets = sorted(
         [
-            (POSITION_CLOSED, PAYLOAD_DOWN),
+            (POSITION_CLOSED, PAYLOAD_UP if inverted else PAYLOAD_DOWN),
             (ventilation, PAYLOAD_VENTILATION_POS_TILTING),
             (intermediate, PAYLOAD_INTERMEDIATE_POS),
-            (POSITION_OPEN, PAYLOAD_UP),
+            (POSITION_OPEN, PAYLOAD_DOWN if inverted else PAYLOAD_UP),
         ],
         key=lambda target: target[0],
     )
@@ -317,6 +320,30 @@ def _with_positions(
 
     closed, opening, closing, position, tilt = state
     return closed, opening, closing, _replace(position), _replace(tilt)
+
+
+def invert_state(
+    state: tuple[bool | None, bool, bool, int | None, int | None],
+) -> tuple[bool | None, bool, bool, int | None, int | None]:
+    """Return a state of a cover whose top end position is closed (awnings).
+
+    The end positions swap (top = closed, 0 %; bottom = open, 100 %), and so
+    do opening and closing. The programmed positions keep their value: it is
+    set per cover on the inverted scale.
+    """
+    closed, opening, closing, position, tilt = state
+
+    def _flip(value: int | None) -> int | None:
+        if value == POSITION_OPEN:
+            return POSITION_CLOSED
+        if value == POSITION_CLOSED:
+            return POSITION_OPEN
+        return value
+
+    position = _flip(position)
+    if closed is not None:
+        closed = position == POSITION_CLOSED and not opening and not closing
+    return closed, closing, opening, position, _flip(tilt)
 
 
 def tilt_to_payload(
@@ -385,6 +412,9 @@ async def async_setup_entry(
             travel_time_down=options.get(CONF_TRAVEL_TIME_DOWN, DEFAULT_TRAVEL_TIME),
             travel_midpoint=options.get(CONF_TRAVEL_MIDPOINT, DEFAULT_TRAVEL_MIDPOINT),
             travel_learning=options.get(CONF_TRAVEL_LEARNING, DEFAULT_TRAVEL_LEARNING),
+            invert_direction=options.get(
+                CONF_INVERT_DIRECTION, DEFAULT_INVERT_DIRECTION
+            ),
             travel_samples_up=options.get(CONF_TRAVEL_SAMPLES_UP),
             travel_samples_down=options.get(CONF_TRAVEL_SAMPLES_DOWN),
             subentry_id=options[CONF_SUBENTRY_ID],
@@ -437,6 +467,8 @@ class _EleroCommands(CoverEntity):
     _ventilation_position = DEFAULT_VENTILATION_POSITION
     _intermediate_position = DEFAULT_INTERMEDIATE_POSITION
     _tilt_step = DEFAULT_TILT_STEP
+    # Top end position = closed: open sends DOWN, close sends UP.
+    _inverted = False
     _transmitter: EleroTransmitter
     _elero_coordinator: EleroCoordinator
 
@@ -491,13 +523,21 @@ class _EleroCommands(CoverEntity):
         finally:
             self._async_write_states()
 
+    @property
+    def _open_payload(self) -> int:
+        return PAYLOAD_DOWN if self._inverted else PAYLOAD_UP
+
+    @property
+    def _close_payload(self) -> int:
+        return PAYLOAD_UP if self._inverted else PAYLOAD_DOWN
+
     async def async_open_cover(self, **kwargs: Any) -> None:
-        """Open the cover."""
-        await self._async_send(PAYLOAD_UP)
+        """Open the cover (UP; inverted: DOWN)."""
+        await self._async_send(self._open_payload)
 
     async def async_close_cover(self, **kwargs: Any) -> None:
-        """Close the cover."""
-        await self._async_send(PAYLOAD_DOWN)
+        """Close the cover (DOWN; inverted: UP)."""
+        await self._async_send(self._close_payload)
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
         """Stop the cover."""
@@ -510,6 +550,7 @@ class _EleroCommands(CoverEntity):
                 kwargs[ATTR_POSITION],
                 self._ventilation_position,
                 self._intermediate_position,
+                self._inverted,
             )
         )
 
@@ -580,8 +621,14 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         travel_samples_up: list[float] | None = None,
         travel_samples_down: list[float] | None = None,
         subentry_id: str | None = None,
+        invert_direction: bool = False,
     ) -> None:
-        """Initialize the cover."""
+        """Initialize the cover.
+
+        With invert_direction, the top end position is closed (awnings). The
+        travel estimate and the learned travel times stay in the directions of
+        the motor (UP/DOWN); positions are mapped at the Home Assistant side.
+        """
         super().__init__(coordinator)
         # One travel time is enough: the other direction takes the same.
         self._travel: TravelCalculator | None = None
@@ -606,12 +653,18 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         self._ventilation_position = ventilation_position
         self._intermediate_position = intermediate_position
         self._tilt_step = tilt_step
+        self._inverted = invert_direction
+        convert = invert_state if invert_direction else lambda state: state
         self._state_map = {
-            status: _with_positions(state, ventilation_position, intermediate_position)
+            status: _with_positions(
+                convert(state), ventilation_position, intermediate_position
+            )
             for status, state in STATE_MAP.items()
         }
         self._command_state = {
-            payload: _with_positions(state, ventilation_position, intermediate_position)
+            payload: _with_positions(
+                convert(state), ventilation_position, intermediate_position
+            )
             for payload, state in COMMAND_STATE.items()
         }
         serial_number = transmitter.serial_number
@@ -641,6 +694,11 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
     @callback
     def _async_write_states(self) -> None:
         self.async_write_ha_state()
+
+    @property
+    def inverted(self) -> bool:
+        """Return True if the top end position is closed."""
+        return self._inverted
 
     @property
     def elero_state(self) -> str | None:
@@ -731,7 +789,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         direction = TRAVEL_DIRECTIONS.get(status) if status else None
         if status in KNOWN_POSITION_STATES:
             self._cancel_timed_stop()
-            travel.set_position(self._state_map[status][3])
+            travel.set_position(self._to_motor(self._state_map[status][3]))
         elif direction is not None:
             if travel.direction != direction and not self._travel_at_end(direction):
                 if (
@@ -747,6 +805,15 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             travel.stop(now)
         self._apply_travel()
 
+    def _to_motor(self, position: float | None) -> float | None:
+        """Map a Home Assistant position to the travel estimate (100 = top).
+
+        The same mapping turns an estimate into a Home Assistant position.
+        """
+        if position is None or not self._inverted:
+            return position
+        return POSITION_OPEN - position
+
     def _apply_travel(self) -> None:
         """Show the estimated position and keep it updated while moving."""
         travel = self._travel
@@ -758,8 +825,9 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             # The estimate is at the end; the receiver reports it soon.
             travel.stop(now)
         if travel.is_traveling:
-            self._attr_is_opening = travel.direction == TRAVEL_UP
-            self._attr_is_closing = travel.direction == TRAVEL_DOWN
+            opening = TRAVEL_DOWN if self._inverted else TRAVEL_UP
+            self._attr_is_opening = travel.direction == opening
+            self._attr_is_closing = travel.direction != opening
             if self._cancel_travel_updates is None and self.hass is not None:
                 self._cancel_travel_updates = async_track_time_interval(
                     self.hass, self._async_travel_update, TRAVEL_UPDATE_INTERVAL
@@ -767,6 +835,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         elif self._cancel_travel_updates is not None:
             self._cancel_travel_updates()
             self._cancel_travel_updates = None
+        position = self._to_motor(position)
         if position is None:
             self._attr_current_cover_position = None
             return
@@ -919,11 +988,14 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             return
         target = float(kwargs[ATTR_POSITION])
         if target >= 100:
-            await self._async_send(PAYLOAD_UP)
+            await self._async_send(self._open_payload)
             return
         if target <= 0:
-            await self._async_send(PAYLOAD_DOWN)
+            await self._async_send(self._close_payload)
             return
+        # From here on in the directions of the motor (100 = top).
+        target = self._to_motor(target)
+        assert target is not None
         current = travel.position(self._now())
         if current is None:
             raise HomeAssistantError(
@@ -972,7 +1044,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         ):
             position = last_state.attributes.get(ATTR_CURRENT_POSITION)
             if isinstance(position, (int, float)):
-                travel.set_position(float(position))
+                travel.set_position(self._to_motor(float(position)))
                 self._apply_travel()
                 self.async_write_ha_state()
 
@@ -1028,6 +1100,16 @@ class EleroGroupCover(_EleroCommands):
         self._transmitter = transmitter
         self._members = members
         self.channels = sorted(member.channel for member in members)
+        # One telegram moves all members the same way, so open and close are
+        # inverted only if all members are.
+        inverted = {member.inverted for member in members}
+        self._inverted = inverted == {True}
+        if len(inverted) > 1:
+            _LOGGER.warning(
+                "Elero group '%s' mixes covers with and without inverted "
+                "direction; open and close follow the covers without it",
+                name,
+            )
         serial_number = transmitter.serial_number
         self._attr_unique_id = group_unique_id(serial_number, group_id)
         self._attr_supported_features = features_from_names(supported_features)
