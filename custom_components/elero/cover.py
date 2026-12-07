@@ -217,6 +217,10 @@ TRAVEL_TOLERANCE = 1.0
 # when its answer arrived (the receiver answers after it acted, typically
 # 0.5-1 s later). Older write times (seconds) are taken as this old.
 TRAVEL_MAX_SEND_AGE = 6.0
+# A receiver may still report moving shortly after a STOP (its state lags).
+# Such a report within this many seconds after the STOP was written does not
+# restart the estimate.
+TRAVEL_STOP_SETTLE = 3.0
 # While a full run is measured (see learning.py), the receiver is polled
 # this often (seconds) from this share of the expected travel time on, so
 # the arrival in the end position is known well. It stops this many
@@ -655,6 +659,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
                 travel_midpoint,
             )
         self._last_command_time: float | None = None
+        self._last_command_payload: int | None = None
         # While a command is sent, its answer must not move the estimate:
         # command_sent does that with the write time of the command.
         self._command_pending = False
@@ -801,6 +806,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         self._cancel_timed_stop()
         now = self._now() - sent_age
         self._last_command_time = now
+        self._last_command_payload = payload
         if payload in (PAYLOAD_UP, PAYLOAD_DOWN):
             travel.start(TRAVEL_UP if payload == PAYLOAD_UP else TRAVEL_DOWN, now)
         else:
@@ -828,7 +834,10 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             pass
         elif direction is not None:
             if travel.direction != direction and not self._travel_at_end(direction):
-                if (
+                if self._stale_moving():
+                    # Still moving in the answer of a poll right after STOP.
+                    pass
+                elif (
                     self._last_command_time is not None
                     and now - self._last_command_time < TRAVEL_COMMAND_WINDOW
                 ):
@@ -840,6 +849,14 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             # Stopped (by a remote or the STOP command), or an error.
             travel.stop(now)
         self._apply_travel()
+
+    def _stale_moving(self) -> bool:
+        """Return True right after a STOP: a moving report is a late one."""
+        return (
+            self._last_command_payload == PAYLOAD_STOP
+            and self._last_command_time is not None
+            and self._now() - self._last_command_time < TRAVEL_STOP_SETTLE
+        )
 
     def _to_motor(self, position: float | None) -> float | None:
         """Map a Home Assistant position to the travel estimate (100 = top).

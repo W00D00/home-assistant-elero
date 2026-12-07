@@ -462,3 +462,27 @@ async def test_polling_cycle_skips_queries_before_timed_stop(
     coordinator.async_set_stop_deadline(1, None)
     await coordinator.async_refresh()
     assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+
+
+async def test_late_moving_report_after_stop(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """A poll right after STOP may still report moving (issue #90).
+
+    It does not restart the estimate; a later movement (remote) does.
+    """
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    await _call(hass, SERVICE_OPEN_COVER)
+    await _wait(hass, clock, 5)
+    await _call(hass, SERVICE_STOP_COVER)
+    assert _near(hass, 25)
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    # The receiver lags: the first poll after STOP still reports moving up.
+    stick.status[1] = STATUS_MOVING_UP
+    await coordinator.async_poll_channel(1)
+    await _wait(hass, clock, 2)
+    assert _near(hass, 25)
+    stick.status[1] = STATUS_STOPPED_UNDEFINED
+    await _wait(hass, clock, 3)
+    assert _near(hass, 25)
