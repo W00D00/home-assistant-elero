@@ -1011,6 +1011,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         if self._cancel_travel_stop is not None:
             self._cancel_travel_stop()
             self._cancel_travel_stop = None
+            self.coordinator.async_set_stop_deadline(self.channel, None)
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
         """Move the cover to a position.
@@ -1053,9 +1054,12 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         current = travel.position(self._now())
         if current is None or not travel.is_traveling:
             return
+        delay = travel.travel_time(current, target)
         self._cancel_travel_stop = async_call_later(
-            self.hass, travel.travel_time(current, target), self._async_timed_stop
+            self.hass, delay, self._async_timed_stop
         )
+        # No status query may block the serial line when the STOP is due.
+        self.coordinator.async_set_stop_deadline(self.channel, self._now() + delay)
 
     @callback
     def _async_timed_stop(self, _now: datetime) -> None:
@@ -1068,6 +1072,8 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             await self._async_send(PAYLOAD_STOP)
         except HomeAssistantError as err:
             _LOGGER.error("Could not stop %s in position: %s", self.entity_id, err)
+        finally:
+            self.coordinator.async_set_stop_deadline(self.channel, None)
 
     async def async_added_to_hass(self) -> None:
         """Restore the estimated position after a restart."""

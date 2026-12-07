@@ -39,6 +39,7 @@ from custom_components.elero.const import (
     CONF_TRAVEL_TIME_UP,
 )
 from custom_components.elero.transmitter import (
+    COMMAND_INFO,
     COMMAND_SEND,
     PAYLOAD_DOWN,
     PAYLOAD_STOP,
@@ -414,3 +415,50 @@ async def test_estimate_follows_write_time(
     assert _near(hass, 40)
     await _wait(hass, clock, 3)
     assert _near(hass, 40)
+
+
+async def test_no_status_query_right_before_timed_stop(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """A query due shortly before a timed STOP waits until the STOP is out.
+
+    A query holds the serial line until the receiver answers, so the STOP
+    would be late (issue #90).
+    """
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 40})
+    # The STOP is due 8 s after UP.
+    await _wait(hass, clock, 6.5)
+    stick.commands.clear()
+    hass.async_create_task(coordinator.async_poll_channel(1))
+    await _wait(hass, clock, 1.0)
+    assert not stick.commands  # the query waits
+    await _wait(hass, clock, 1.0)
+    kinds = [
+        (frame[2], frame[5] if frame[2] == COMMAND_SEND else None)
+        for frame in stick.commands
+    ]
+    assert kinds[0] == (COMMAND_SEND, PAYLOAD_STOP)
+    assert COMMAND_INFO in [kind for kind, _ in kinds[1:]]
+    # Without a timed STOP ahead, queries are not held back.
+    stick.commands.clear()
+    hass.async_create_task(coordinator.async_poll_channel(1))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+
+
+async def test_polling_cycle_skips_queries_before_timed_stop(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """The 60 second cycle leaves the line free shortly before a STOP."""
+    await _setup(hass, _entry())
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    coordinator.async_set_stop_deadline(1, clock.now + 1.0)
+    stick.commands.clear()
+    await coordinator.async_refresh()
+    assert not stick.commands
+    coordinator.async_set_stop_deadline(1, None)
+    await coordinator.async_refresh()
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]

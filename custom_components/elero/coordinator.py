@@ -50,6 +50,14 @@ FAST_POLL_INTERVAL = timedelta(seconds=2)
 # after this many fast polls is left to the normal polling.
 FAST_POLL_MAX = 60
 
+# A status query holds the serial line until the receiver answers (up to the
+# 2 s serial timeout), and a STOP cannot interrupt it. No query starts this
+# many seconds before a timed STOP of a cover (set position), so the STOP is
+# written on time: a single query is done this long after the STOP was due,
+# a query of the 60 second cycle is skipped.
+STOP_GUARD = 2.5
+STOP_GUARD_AFTER = 0.2
+
 MOVING_STATES = frozenset(
     {INFO_START_TO_MOVE_UP, INFO_MOVING_UP, INFO_START_TO_MOVE_DOWN, INFO_MOVING_DOWN}
 )
@@ -103,6 +111,8 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
         self._responses: deque[tuple[int, str]] = deque()
         self._responses_lock = threading.Lock()
         self._stopped = False
+        # Loop times of the timed STOPs ahead, by channel.
+        self._stop_deadlines: dict[int, float] = {}
         for channel in self.channels:
             transmitter.register_channel(
                 channel, partial(self._response_from_executor, channel)
@@ -215,6 +225,9 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
         for channel in polled:
             if self._stopped:
                 break
+            if self._stop_guard(channel) is not None:
+                # Polled again in the next cycle (or fast, if it moves).
+                continue
             if (err := await self._async_poll(channel)) is not None:
                 errors.append(err)
         if polled and len(errors) == len(polled):
@@ -229,6 +242,33 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
             )
         return self.data
 
+    @callback
+    def async_set_stop_deadline(self, channel: int, deadline: float | None) -> None:
+        """Note (or with None, forget) a timed STOP ahead (loop time)."""
+        if deadline is None:
+            self._stop_deadlines.pop(channel, None)
+        else:
+            self._stop_deadlines[channel] = deadline
+
+    def _stop_guard(self, channel: int) -> float | None:
+        """Return the seconds a query must wait for a timed STOP, or None."""
+        now = self.hass.loop.time()
+        due = [
+            deadline
+            for deadline in self._stop_deadlines.values()
+            if now - STOP_GUARD_AFTER <= deadline <= now + STOP_GUARD
+        ]
+        if not due:
+            return None
+        delay = max(due) + STOP_GUARD_AFTER - now
+        _LOGGER.debug(
+            "Transmitter '%s': status query of ch %s waits %.1f s for a timed stop",
+            self.transmitter.serial_number,
+            channel,
+            delay,
+        )
+        return delay
+
     async def _async_poll(self, channel: int) -> EleroError | None:
         """Ask one receiver for its state; the answer arrives as a response."""
         try:
@@ -241,10 +281,31 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
         return None
 
     async def async_poll_channel(self, channel: int) -> None:
-        """Poll one channel now, e.g. for homeassistant.update_entity."""
+        """Poll one channel now, e.g. for homeassistant.update_entity.
+
+        Right before a timed STOP, the query is done after it instead.
+        """
+        if (delay := self._stop_guard(channel)) is not None:
+            if not self._stopped:
+                self.config_entry.async_on_unload(
+                    async_call_later(
+                        self.hass, delay, partial(self._async_delayed_poll, channel)
+                    )
+                )
+            return
         if channel in self.transmitter.learned_channels:
             await self._async_poll(channel)
         self.async_update_listeners()
+
+    @callback
+    def _async_delayed_poll(self, channel: int, _now: datetime) -> None:
+        if self._stopped:
+            return
+        self.config_entry.async_create_background_task(
+            self.hass,
+            self.async_poll_channel(channel),
+            name=f"{self.name} delayed poll channel {channel}",
+        )
 
     @callback
     def async_request_fast_poll(
