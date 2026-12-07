@@ -420,7 +420,9 @@ With the travel times of a cover set (*Change cover* → *Travel time up* /
 *Travel time down*), it works like this:
 
 - **Position shown:** when Home Assistant sends UP or DOWN, it takes the time the
-  stick confirmed the command and counts the position from it: with 20 seconds
+  command was written to the stick (the motor starts then; the stick confirms
+  it only 0.5–1 second later, after the radio round trip) and counts the
+  position from it: with 20 seconds
   for a full run, 5 seconds of moving up from the bottom is 25 %. The position is
   updated every second while the cover moves. When the receiver reports the top
   or bottom end position, the position is set to 100 or 0, so small errors do
@@ -428,7 +430,9 @@ With the travel times of a cover set (*Change cover* → *Travel time up* /
   for the cover.
 - **Set position:** `cover.set_cover_position` (the slider, an automation, a
   voice assistant, Apple Home) moves the cover up or down and sends STOP when the
-  estimate reaches the target. 0 and 100 are plain DOWN and UP, without STOP.
+  estimate reaches the target. The STOP is written exactly then, and its own
+  write time ends the estimate, so the waiting for the stick's answers does
+  not make the cover overshoot. 0 and 100 are plain DOWN and UP, without STOP.
   Any other command (open, close, stop, tilt) cancels a pending STOP. This
   replaces the "closest fixed position" behaviour of the position slider for
   this cover; the ventilation and intermediate positions are still reached with
@@ -437,6 +441,14 @@ With the travel times of a cover set (*Change cover* → *Travel time up* /
   an end position.
 - **The *Set position* function is added automatically**; you do not have to
   select it in *Supported functions*.
+- **The STOP is not held up by status queries.** A status query holds the
+  serial line until the receiver answers (up to 2 seconds), and a STOP cannot
+  interrupt it. So in the 2.5 seconds before a timed STOP, no query is started
+  on that stick: the 60 second poll cycle skips it (the next cycle asks again),
+  and fast polls run right after the STOP.
+- **A late "moving" after STOP is ignored.** A receiver may still report moving
+  in the first poll after a STOP. Within 3 seconds after the STOP this does not
+  restart the estimate; a later movement is handled as usual.
 
 The travel times are learned automatically (see
 [Learning the travel times](#learning-the-travel-times)): open and close the
@@ -479,6 +491,18 @@ Limits of the estimate:
   update the estimate of their covers.
 - If the STOP telegram is lost or Home Assistant restarts while the cover
   moves, the cover goes to its end position, as with a plain UP or DOWN.
+
+**Checking the timing.** With debug logging (*Settings → Devices & services →
+Elero → ⋮ → Enable debug logging*), every command shows how long it waited for
+the serial line and how long the answer took (`waited 0.00 s for the line,
+answer after 0.74 s`), *Set position* logs the planned move
+(`set position 40.0 from 0.0 (100 = top), up for 8.00 s`), and the timed STOP
+logs how late its timer fired and how late it was written, with the estimate
+at that moment (`timed stop written 0.01 s after it was due ..., estimate 40.0,
+target 40.0`). If a cover still stops in the wrong place while these values
+are small, adjust *Position at half travel time*. These improvements came from
+the measurements of [@Ric3200](https://github.com/Ric3200) in
+[#90](https://github.com/W00D00/home-assistant-elero/issues/90).
 
 Without travel times (the default) nothing changes, until the cover has been
 opened or closed fully with Home Assistant and has learned them.
@@ -1231,3 +1255,7 @@ Thanks to everyone who has contributed to this integration:
 - [hf31](https://github.com/hf31): asked for awnings that show the top end
   position as closed, which led to the inverted direction setting
   ([#88](https://github.com/W00D00/home-assistant-elero/issues/88), version 4.18.0)
+- [Ric3200](https://github.com/Ric3200): measured and analysed the overshoot of
+  the time based *Set position*, which led to the timing fixes and the timing
+  debug log ([#90](https://github.com/W00D00/home-assistant-elero/issues/90),
+  version 4.19.0)
