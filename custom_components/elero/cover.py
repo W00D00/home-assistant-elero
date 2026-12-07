@@ -213,6 +213,10 @@ TRAVEL_COMMAND_WINDOW = 120.0
 TRAVEL_UPDATE_INTERVAL = timedelta(seconds=1)
 # A target closer than this (%) to the estimate needs no movement.
 TRAVEL_TOLERANCE = 1.0
+# The estimate starts and stops when a command was written to the stick, not
+# when its answer arrived (the receiver answers after it acted, typically
+# 0.5-1 s later). Older write times (seconds) are taken as this old.
+TRAVEL_MAX_SEND_AGE = 6.0
 # While a full run is measured (see learning.py), the receiver is polled
 # this often (seconds) from this share of the expected travel time on, so
 # the arrival in the end position is known well. It stops this many
@@ -479,7 +483,10 @@ class _EleroCommands(CoverEntity):
     def apply_command_state(self, payload: int) -> None:
         raise NotImplementedError
 
-    def command_sent(self, payload: int) -> None:
+    def command_sent(self, payload: int, sent_age: float = 0.0) -> None:
+        raise NotImplementedError
+
+    def command_finished(self) -> None:
         raise NotImplementedError
 
     @callback
@@ -496,7 +503,7 @@ class _EleroCommands(CoverEntity):
         channels = self._command_channels
         self.apply_command_state(payload)
         try:
-            await self.hass.async_add_executor_job(
+            written_at = await self.hass.async_add_executor_job(
                 self._transmitter.send, channels, payload
             )
         except EleroError as err:
@@ -513,7 +520,14 @@ class _EleroCommands(CoverEntity):
             ) from err
         else:
             coordinator.async_process_responses()
-            self.command_sent(payload)
+            # How long ago the receivers got the telegram (both clocks are
+            # monotonic seconds, the time of the timers is the loop clock).
+            sent_age = (
+                0.0
+                if written_at is None
+                else min(TRAVEL_MAX_SEND_AGE, max(0.0, time.monotonic() - written_at))
+            )
+            self.command_sent(payload, sent_age)
             # The answer to a command may still show the old state, and real
             # sticks do not confirm group telegrams, so the receivers are
             # polled shortly after every command with a fresh fast poll
@@ -521,6 +535,7 @@ class _EleroCommands(CoverEntity):
             for channel in channels:
                 coordinator.async_request_fast_poll(channel, moving=True, restart=True)
         finally:
+            self.command_finished()
             self._async_write_states()
 
     @property
@@ -640,6 +655,9 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
                 travel_midpoint,
             )
         self._last_command_time: float | None = None
+        # While a command is sent, its answer must not move the estimate:
+        # command_sent does that with the write time of the command.
+        self._command_pending = False
         self._cancel_travel_stop: CALLBACK_TYPE | None = None
         self._cancel_end_poll: CALLBACK_TYPE | None = None
         self.travel_learner = TravelLearner(travel_samples_up, travel_samples_down)
@@ -754,7 +772,12 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         self._set_state(self._command_state[payload])
         # The answer to the command may report moving before command_sent.
         self._last_command_time = self._now()
+        self._command_pending = True
         self._apply_travel()
+
+    def command_finished(self) -> None:
+        """End the command (sent or failed)."""
+        self._command_pending = False
 
     # Time based position estimate.
 
@@ -764,20 +787,29 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             return time.monotonic()
         return self.hass.loop.time()
 
-    def command_sent(self, payload: int) -> None:
-        """Follow a command the stick has sent (time based estimate)."""
+    def command_sent(self, payload: int, sent_age: float = 0.0) -> None:
+        """Follow a command the stick has sent (time based estimate).
+
+        sent_age: seconds since the telegram was written to the stick. The
+        motor starts or stops then, not when the answer arrives, so the
+        estimate (and the timed stop that follows it) uses the write time.
+        """
         self._learn_command(payload)
         travel = self._travel
         if travel is None:
             return
         self._cancel_timed_stop()
-        now = self._now()
+        now = self._now() - sent_age
         self._last_command_time = now
         if payload in (PAYLOAD_UP, PAYLOAD_DOWN):
             travel.start(TRAVEL_UP if payload == PAYLOAD_UP else TRAVEL_DOWN, now)
         else:
             # STOP, or a programmed position the receiver reports when there.
             travel.stop(now)
+            if payload == PAYLOAD_STOP:
+                # Its answer may still report moving; the next poll tells.
+                self._attr_is_opening = False
+                self._attr_is_closing = False
         self._apply_travel()
 
     def _travel_take_over(self, status: str | None) -> None:
@@ -790,6 +822,10 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         if status in KNOWN_POSITION_STATES:
             self._cancel_timed_stop()
             travel.set_position(self._to_motor(self._state_map[status][3]))
+        elif self._command_pending and status not in ERROR_STATES:
+            # The answer to a command that is being sent (moving or stopped):
+            # command_sent starts or stops the estimate at the write time.
+            pass
         elif direction is not None:
             if travel.direction != direction and not self._travel_at_end(direction):
                 if (
@@ -1185,10 +1221,15 @@ class EleroGroupCover(_EleroCommands):
         for member in self._members:
             member.apply_command_state(payload)
 
-    def command_sent(self, payload: int) -> None:
+    def command_sent(self, payload: int, sent_age: float = 0.0) -> None:
         """Let the members follow the command (time based estimate)."""
         for member in self._members:
-            member.command_sent(payload)
+            member.command_sent(payload, sent_age)
+
+    def command_finished(self) -> None:
+        """End the command of all members."""
+        for member in self._members:
+            member.command_finished()
 
     @callback
     def _async_write_states(self) -> None:

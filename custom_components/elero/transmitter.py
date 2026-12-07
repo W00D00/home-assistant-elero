@@ -14,6 +14,7 @@ import itertools
 import logging
 import os
 import threading
+import time
 from typing import Any
 
 import serial
@@ -443,7 +444,7 @@ class EleroTransmitter:
         with self._pending_lock:
             self._pending_info.discard(channel)
 
-    def send(self, channels: Iterable[int], payload: int) -> None:
+    def send(self, channels: Iterable[int], payload: int) -> float | None:
         """Send a command to one or more channels at once ("Easy Send").
 
         The channels are addressed with one radio telegram using the channel
@@ -452,10 +453,14 @@ class EleroTransmitter:
         The stick does not confirm a telegram for several channels, the covers
         move anyway. A group command is therefore sent once and a missing
         confirmation is not an error; the states come from the next poll.
+
+        Returns the monotonic time (time.monotonic) when the telegram was
+        written to the stick, None if it was not written. The receivers act
+        on it right away, while the answer of the stick comes later.
         """
         channels = tuple(sorted(set(channels)))
         upper, lower = channels_to_bytes(channels)
-        self._process_command(
+        return self._process_command(
             PAYLOAD_TEXT.get(payload, hex(payload)),
             [BYTE_HEADER, BYTE_LENGTH_5, COMMAND_SEND, upper, lower, payload],
             channels,
@@ -518,7 +523,7 @@ class EleroTransmitter:
         require_response: bool = True,
         priority: int = PRIORITY_COMMAND,
         on_start: Callable[[], None] | None = None,
-    ) -> None:
+    ) -> float | None:
         """Send a command and dispatch the response, with retries.
 
         Raises EleroError if the transmitter did not answer. Without
@@ -528,12 +533,14 @@ class EleroTransmitter:
         The serial line is taken with the given priority for each attempt
         separately, so a more urgent command can go between two attempts.
         on_start is called once the line is taken for the first time.
+        Returns the monotonic time the answered (or, without
+        require_response, the last) attempt was written to the stick.
         """
         int_list = [*int_list, calculate_checksum(*int_list)]
         bytes_data = bytes(int_list)
 
         try:
-            self._send_with_retries(
+            return self._send_with_retries(
                 command_text,
                 bytes_data,
                 channels,
@@ -557,8 +564,12 @@ class EleroTransmitter:
         require_response: bool,
         priority: int,
         on_start: Callable[[], None] | None,
-    ) -> None:
-        """Run the attempts of _process_command."""
+    ) -> float | None:
+        """Run the attempts of _process_command.
+
+        Returns the monotonic time the answered attempt was written.
+        """
+        written_at: float | None = None
         for attempt in range(1, ATTEMPTS + 1):
             try:
                 with self._lock.hold(priority):
@@ -576,6 +587,7 @@ class EleroTransmitter:
                             self._serial.open()
                         # Drop stale bytes, e.g. further answers of a group command.
                         self._serial.reset_input_buffer()
+                        written_at = time.monotonic()
                         self._serial.write(bytes_data)
                         ser_resp = self._serial.read(resp_length)
                     except (serial.SerialException, OSError):
@@ -604,7 +616,7 @@ class EleroTransmitter:
                         channels,
                         bytes_data.hex(),
                     )
-                    return
+                    return written_at
                 continue
 
             resp = self._parse_response(ser_resp, channels)
@@ -632,7 +644,7 @@ class EleroTransmitter:
                 )
             else:
                 self._dispatch_response(resp)
-            return
+            return written_at
 
         raise EleroError(
             f"No response from transmitter '{self._serial_number}' to "

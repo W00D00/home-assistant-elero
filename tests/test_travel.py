@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -28,6 +29,10 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 
+from custom_components.elero import (
+    cover as cover_module,
+    transmitter as transmitter_module,
+)
 from custom_components.elero.const import (
     CONF_TRAVEL_MIDPOINT,
     CONF_TRAVEL_TIME_DOWN,
@@ -368,3 +373,44 @@ async def test_set_position_with_midpoint(
     await _wait(hass, clock, 0.4)
     assert _payloads(stick) == [PAYLOAD_DOWN, PAYLOAD_STOP]
     assert _near(hass, 33)
+
+
+async def test_estimate_follows_write_time(
+    hass: HomeAssistant,
+    stick: FakeStick,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stick answers 0.8 s after a command (issue #90).
+
+    The motor acts when the telegram is written, so the estimate starts and
+    stops at the write times and the timed STOP is written when the cover is
+    at the position, not one answer time later.
+    """
+    fake_time = SimpleNamespace(monotonic=lambda: clock.now)
+    monkeypatch.setattr(transmitter_module, "time", fake_time)
+    monkeypatch.setattr(cover_module, "time", fake_time)
+    written: list[tuple[int, float]] = []
+    respond = stick.respond
+
+    def slow_respond(data: bytes) -> bytes:
+        if data[2] == COMMAND_SEND:
+            written.append((data[5], clock.now))
+            clock.now += 0.8
+        return respond(data)
+
+    monkeypatch.setattr(stick, "respond", slow_respond)
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+
+    start = clock.now
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 40})
+    # Up 20 s: 40 % after 8 s from the write, the answer came at 0.8 s.
+    assert _near(hass, 4)
+    await _wait(hass, clock, 7.3)
+    assert [payload for payload, _ in written] == [PAYLOAD_UP, PAYLOAD_STOP]
+    assert written[1][1] - start == pytest.approx(8.0, abs=0.15)
+    # The STOP answer arrived 0.8 s later: the estimate stopped at the write.
+    assert _near(hass, 40)
+    await _wait(hass, clock, 3)
+    assert _near(hass, 40)
