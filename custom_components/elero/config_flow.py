@@ -57,6 +57,7 @@ from .const import (
     CONF_TRANSMITTER_SERIAL_NUMBER,
     CONF_TRAVEL_LEARNING,
     CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_MIDPOINT_UP,
     CONF_TRAVEL_SAMPLES_DOWN,
     CONF_TRAVEL_SAMPLES_UP,
     CONF_TRAVEL_TIME_DOWN,
@@ -76,6 +77,7 @@ from .const import (
     DEFAULT_TILT_STEP,
     DEFAULT_TRAVEL_LEARNING,
     DEFAULT_TRAVEL_MIDPOINT,
+    DEFAULT_TRAVEL_MIDPOINT_UP,
     DEFAULT_TRAVEL_TIME,
     DEFAULT_VENTILATION_POSITION,
     DOMAIN,
@@ -138,7 +140,12 @@ COVER_TRAVEL_SETTINGS = {
     CONF_TRAVEL_TIME_DOWN: DEFAULT_TRAVEL_TIME,
 }
 # Shown after the travel times in the cover form.
-COVER_TRAVEL_SHAPE_SETTINGS = {CONF_TRAVEL_MIDPOINT: DEFAULT_TRAVEL_MIDPOINT}
+# 0 = the same as on the way down.
+# Up first, like the travel times.
+COVER_TRAVEL_SHAPE_SETTINGS = {
+    CONF_TRAVEL_MIDPOINT_UP: DEFAULT_TRAVEL_MIDPOINT_UP,
+    CONF_TRAVEL_MIDPOINT: DEFAULT_TRAVEL_MIDPOINT,
+}
 
 
 def cover_settings(user_input: dict[str, Any]) -> dict[str, int | float | bool]:
@@ -728,7 +735,10 @@ def _cover_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
         **{
             vol.Required(key, default=defaults.get(key, default)): NumberSelector(
                 NumberSelectorConfig(
-                    min=MIN_PROGRAMMED_POSITION,
+                    # The one up may be 0: the same as down.
+                    min=0
+                    if key == CONF_TRAVEL_MIDPOINT_UP
+                    else MIN_PROGRAMMED_POSITION,
                     max=MAX_PROGRAMMED_POSITION,
                     step=1,
                     unit_of_measurement="%",

@@ -33,6 +33,7 @@ from custom_components.elero.const import (
     CONF_TRANSMITTER_SERIAL_NUMBER,
     CONF_TRAVEL_LEARNING,
     CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_MIDPOINT_UP,
     CONF_TRAVEL_SAMPLES_DOWN,
     CONF_TRAVEL_SAMPLES_UP,
     CONF_TRAVEL_TIME_DOWN,
@@ -420,6 +421,7 @@ async def test_add_cover(
         CONF_TRAVEL_TIME_UP: 0.0,
         CONF_TRAVEL_TIME_DOWN: 0.0,
         CONF_TRAVEL_MIDPOINT: 50,
+        CONF_TRAVEL_MIDPOINT_UP: 0,
         CONF_TRAVEL_LEARNING: True,
         CONF_INVERT_DIRECTION: False,
     }
@@ -513,6 +515,7 @@ async def test_reconfigure_cover_positions(
             CONF_TRAVEL_TIME_UP: 24.55,
             CONF_TRAVEL_TIME_DOWN: 21.0,
             CONF_TRAVEL_MIDPOINT: 33.0,
+            CONF_TRAVEL_MIDPOINT_UP: 57.0,
             CONF_TRAVEL_LEARNING: False,
         },
     )
@@ -536,6 +539,8 @@ async def test_reconfigure_cover_positions(
     assert entity._travel.travel_time_up == 24.6
     assert entity._travel.travel_time_down == 21.0
     assert entity._travel.midpoint == 33
+    assert entity._travel.midpoint_up == 57
+    assert cover.data[CONF_TRAVEL_MIDPOINT_UP] == 57
 
     # The form shows the stored values next time.
     result = await _reconfigure(hass, config_entry, "cover", "Living room")

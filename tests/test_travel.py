@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -28,12 +30,18 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 
+from custom_components.elero import (
+    cover as cover_module,
+    transmitter as transmitter_module,
+)
 from custom_components.elero.const import (
     CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_MIDPOINT_UP,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
 )
 from custom_components.elero.transmitter import (
+    COMMAND_INFO,
     COMMAND_SEND,
     PAYLOAD_DOWN,
     PAYLOAD_STOP,
@@ -101,13 +109,18 @@ def test_calculator_midpoint() -> None:
 
 
 def _entry(
-    up: float = 20, down: float = 10, midpoint: int | None = None
+    up: float = 20,
+    down: float = 10,
+    midpoint: int | None = None,
+    midpoint_up: int | None = None,
 ) -> MockConfigEntry:
     cover = cover_options(1, "Living room", features=["up", "down", "stop"])
     cover[CONF_TRAVEL_TIME_UP] = up
     cover[CONF_TRAVEL_TIME_DOWN] = down
     if midpoint is not None:
         cover[CONF_TRAVEL_MIDPOINT] = midpoint
+    if midpoint_up is not None:
+        cover[CONF_TRAVEL_MIDPOINT_UP] = midpoint_up
     return elero_entry([cover])
 
 
@@ -368,3 +381,171 @@ async def test_set_position_with_midpoint(
     await _wait(hass, clock, 0.4)
     assert _payloads(stick) == [PAYLOAD_DOWN, PAYLOAD_STOP]
     assert _near(hass, 33)
+
+
+async def test_estimate_follows_write_time(
+    hass: HomeAssistant,
+    stick: FakeStick,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stick answers 0.8 s after a command (issue #90).
+
+    The motor acts when the telegram is written, so the estimate starts and
+    stops at the write times and the timed STOP is written when the cover is
+    at the position, not one answer time later.
+    """
+    fake_time = SimpleNamespace(monotonic=lambda: clock.now)
+    monkeypatch.setattr(transmitter_module, "time", fake_time)
+    monkeypatch.setattr(cover_module, "time", fake_time)
+    written: list[tuple[int, float]] = []
+    respond = stick.respond
+
+    def slow_respond(data: bytes) -> bytes:
+        if data[2] == COMMAND_SEND:
+            written.append((data[5], clock.now))
+            clock.now += 0.8
+        return respond(data)
+
+    monkeypatch.setattr(stick, "respond", slow_respond)
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+
+    start = clock.now
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 40})
+    # Up 20 s: 40 % after 8 s from the write, the answer came at 0.8 s.
+    assert _near(hass, 4)
+    await _wait(hass, clock, 7.3)
+    assert [payload for payload, _ in written] == [PAYLOAD_UP, PAYLOAD_STOP]
+    assert written[1][1] - start == pytest.approx(8.0, abs=0.15)
+    # The STOP answer arrived 0.8 s later: the estimate stopped at the write.
+    assert _near(hass, 40)
+    await _wait(hass, clock, 3)
+    assert _near(hass, 40)
+
+
+async def test_no_status_query_right_before_timed_stop(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """A query due shortly before a timed STOP waits until the STOP is out.
+
+    A query holds the serial line until the receiver answers, so the STOP
+    would be late (issue #90).
+    """
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 40})
+    # The STOP is due 8 s after UP.
+    await _wait(hass, clock, 6.5)
+    stick.commands.clear()
+    hass.async_create_task(coordinator.async_poll_channel(1))
+    await _wait(hass, clock, 1.0)
+    assert not stick.commands  # the query waits
+    await _wait(hass, clock, 1.0)
+    kinds = [
+        (frame[2], frame[5] if frame[2] == COMMAND_SEND else None)
+        for frame in stick.commands
+    ]
+    assert kinds[0] == (COMMAND_SEND, PAYLOAD_STOP)
+    assert COMMAND_INFO in [kind for kind, _ in kinds[1:]]
+    # Without a timed STOP ahead, queries are not held back.
+    stick.commands.clear()
+    hass.async_create_task(coordinator.async_poll_channel(1))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+
+
+async def test_polling_cycle_skips_queries_before_timed_stop(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """The 60 second cycle leaves the line free shortly before a STOP."""
+    await _setup(hass, _entry())
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    coordinator.async_set_stop_deadline(1, clock.now + 1.0)
+    stick.commands.clear()
+    await coordinator.async_refresh()
+    assert not stick.commands
+    coordinator.async_set_stop_deadline(1, None)
+    await coordinator.async_refresh()
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+
+
+async def test_late_moving_report_after_stop(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """A poll right after STOP may still report moving (issue #90).
+
+    It does not restart the estimate; a later movement (remote) does.
+    """
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    await _call(hass, SERVICE_OPEN_COVER)
+    await _wait(hass, clock, 5)
+    await _call(hass, SERVICE_STOP_COVER)
+    assert _near(hass, 25)
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    # The receiver lags: the first poll after STOP still reports moving up.
+    stick.status[1] = STATUS_MOVING_UP
+    await coordinator.async_poll_channel(1)
+    await _wait(hass, clock, 2)
+    assert _near(hass, 25)
+    stick.status[1] = STATUS_STOPPED_UNDEFINED
+    await _wait(hass, clock, 3)
+    assert _near(hass, 25)
+
+
+async def test_timed_stop_debug_log(
+    hass: HomeAssistant,
+    stick: FakeStick,
+    clock: Clock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The timing of a timed STOP is in the debug log (issue #90)."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.elero")
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry())
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 40})
+    await _wait(hass, clock, 8.2)
+    assert "set position 40.0 from 0.0 (100 = top), up for 8.00 s" in caplog.text
+    assert "timed stop, timer" in caplog.text
+    assert "timed stop written" in caplog.text
+    assert "target 40.0" in caplog.text
+    assert "waited 0.00 s for the line" in caplog.text
+
+
+def test_calculator_midpoint_per_direction() -> None:
+    """Up: 60 % after half of the time, down: 33 %."""
+    travel = TravelCalculator(20, 20, midpoint=33, midpoint_up=60)
+    travel.set_position(0)
+    travel.start(DIRECTION_UP, 0)
+    assert travel.position(10) == pytest.approx(60)
+    travel.stop(10)
+    assert travel.position(50) == pytest.approx(60)
+    # Turning back: the down curve takes over from the same position.
+    travel.start(DIRECTION_DOWN, 50)
+    assert travel.position(50) == pytest.approx(60)
+    assert travel.position(70) == pytest.approx(0)
+    travel.set_position(100)
+    travel.start(DIRECTION_DOWN, 0)
+    assert travel.position(10) == pytest.approx(33)
+    # The time to a position follows the curve of the direction.
+    assert travel.travel_time(0, 60) == pytest.approx(10)
+    assert travel.travel_time(100, 33) == pytest.approx(10)
+    # 0 or None: the same as down.
+    travel.midpoint_up = 0
+    assert travel.travel_time(0, 33) == pytest.approx(10)
+
+
+async def test_set_position_with_midpoint_up(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """From closed to 50 % with a curve of its own on the way up."""
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry(up=20, down=20, midpoint=33, midpoint_up=60))
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 60})
+    await _wait(hass, clock, 9.8)
+    assert _payloads(stick) == [PAYLOAD_UP]
+    await _wait(hass, clock, 0.4)
+    assert _payloads(stick) == [PAYLOAD_UP, PAYLOAD_STOP]
+    assert _near(hass, 60)

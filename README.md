@@ -184,9 +184,13 @@ its own:
   [Position from travel time](#position-from-travel-time). If only one is set,
   it is used for both directions. With *Learn travel times* on, they are filled
   in and kept up to date automatically.
-- *Position at half travel time* (default 50 %): where the cover is after half
+- *Position at half travel time up* (default 0 = the same as down): the same on
+  the way up, for covers that move differently up and down. When set, *Position
+  at half travel time down* is used on the way down only.
+- *Position at half travel time down* (default 50 %): where the cover is after half
   of its travel time, for covers that do not move evenly, such as roller
-  shutters. See [Position from travel time](#position-from-travel-time).
+  shutters. It applies to both directions while the one up is 0. See
+  [Position from travel time](#position-from-travel-time).
 - *Learn travel times* (default on): measure every full run from one end
   position to the other started by Home Assistant and save the travel times
   learned from them. Turn it off to keep travel times set by hand. See
@@ -420,7 +424,9 @@ With the travel times of a cover set (*Change cover* → *Travel time up* /
 *Travel time down*), it works like this:
 
 - **Position shown:** when Home Assistant sends UP or DOWN, it takes the time the
-  stick confirmed the command and counts the position from it: with 20 seconds
+  command was written to the stick (the motor starts then; the stick confirms
+  it only 0.5–1 second later, after the radio round trip) and counts the
+  position from it: with 20 seconds
   for a full run, 5 seconds of moving up from the bottom is 25 %. The position is
   updated every second while the cover moves. When the receiver reports the top
   or bottom end position, the position is set to 100 or 0, so small errors do
@@ -428,7 +434,9 @@ With the travel times of a cover set (*Change cover* → *Travel time up* /
   for the cover.
 - **Set position:** `cover.set_cover_position` (the slider, an automation, a
   voice assistant, Apple Home) moves the cover up or down and sends STOP when the
-  estimate reaches the target. 0 and 100 are plain DOWN and UP, without STOP.
+  estimate reaches the target. The STOP is written exactly then, and its own
+  write time ends the estimate, so the waiting for the stick's answers does
+  not make the cover overshoot. 0 and 100 are plain DOWN and UP, without STOP.
   Any other command (open, close, stop, tilt) cancels a pending STOP. This
   replaces the "closest fixed position" behaviour of the position slider for
   this cover; the ventilation and intermediate positions are still reached with
@@ -437,6 +445,14 @@ With the travel times of a cover set (*Change cover* → *Travel time up* /
   an end position.
 - **The *Set position* function is added automatically**; you do not have to
   select it in *Supported functions*.
+- **The STOP is not held up by status queries.** A status query holds the
+  serial line until the receiver answers (up to 2 seconds), and a STOP cannot
+  interrupt it. So in the 2.5 seconds before a timed STOP, no query is started
+  on that stick: the 60 second poll cycle skips it (the next cycle asks again),
+  and fast polls run right after the STOP.
+- **A late "moving" after STOP is ignored.** A receiver may still report moving
+  in the first poll after a STOP. Within 3 seconds after the STOP this does not
+  restart the estimate; a later movement is handled as usual.
 
 The travel times are learned automatically (see
 [Learning the travel times](#learning-the-travel-times)): open and close the
@@ -455,11 +471,24 @@ take the average; one decimal is enough.
 thick, so it moves faster; at the bottom the last seconds only close the gaps
 between the slats. So after half of the travel time a roller shutter is often
 well below the middle (in a test, two thirds down). *Position at half travel
-time* corrects this: set the position to 50 % in Home Assistant, estimate where
+time down* corrects this: set the position to 50 % in Home Assistant, estimate where
 the cover stops (e.g. 33 % if it went two thirds down) and enter that value.
 The estimate then follows two straight lines through that point, in both
 directions. Leave 50 % for covers that move evenly, such as most venetian
 blinds.
+
+**Up and down can differ.** On the way up a roller shutter first only opens
+the gaps between the slats, then rolls up ever faster, so the same midpoint
+may fit going down but not going up (in a test, 50 % from closed stopped at
+about two thirds open). Then set *Position at half travel time up* as well:
+from fully closed, set the position to 50 % and estimate where the cover
+stops (e.g. 67 % if it is two thirds open, then fine-tune: higher if it still
+goes too far). *Position at half travel time down* is then used on the way down
+only. When the cover turns around, the estimate continues on the curve of the
+new direction from the same position, so it does not jump. With 0 (the
+default) both directions use *Position at half travel time down*. Asked for in
+[#90](https://github.com/W00D00/home-assistant-elero/issues/90) by
+[@Ric3200](https://github.com/Ric3200).
 
 Limits of the estimate:
 
@@ -479,6 +508,18 @@ Limits of the estimate:
   update the estimate of their covers.
 - If the STOP telegram is lost or Home Assistant restarts while the cover
   moves, the cover goes to its end position, as with a plain UP or DOWN.
+
+**Checking the timing.** With debug logging (*Settings → Devices & services →
+Elero → ⋮ → Enable debug logging*), every command shows how long it waited for
+the serial line and how long the answer took (`waited 0.00 s for the line,
+answer after 0.74 s`), *Set position* logs the planned move
+(`set position 40.0 from 0.0 (100 = top), up for 8.00 s`), and the timed STOP
+logs how late its timer fired and how late it was written, with the estimate
+at that moment (`timed stop written 0.01 s after it was due ..., estimate 40.0,
+target 40.0`). If a cover still stops in the wrong place while these values
+are small, adjust *Position at half travel time down*. These improvements came from
+the measurements of [@Ric3200](https://github.com/Ric3200) in
+[#90](https://github.com/W00D00/home-assistant-elero/issues/90).
 
 Without travel times (the default) nothing changes, until the cover has been
 opened or closed fully with Home Assistant and has learned them.
@@ -522,7 +563,7 @@ How exact it is: on a test installation, runs of the same cover differed by
 up to 1.5 seconds on a 22 second roller shutter (going down) and by less than
 1 second on a 68 second venetian blind; the median of five runs evens this
 out to about 1–2 % of the position. *Position at half
-travel time* cannot be learned, as the receiver reports nothing in the
+travel time* (down and up) cannot be learned, as the receiver reports nothing in the
 middle; set it by hand.
 
 Requested in [#35](https://github.com/W00D00/home-assistant-elero/issues/35) by
@@ -1231,3 +1272,7 @@ Thanks to everyone who has contributed to this integration:
 - [hf31](https://github.com/hf31): asked for awnings that show the top end
   position as closed, which led to the inverted direction setting
   ([#88](https://github.com/W00D00/home-assistant-elero/issues/88), version 4.18.0)
+- [Ric3200](https://github.com/Ric3200): measured and analysed the overshoot of
+  the time based *Set position*, which led to the timing fixes, the timing
+  debug log and the midpoint per direction
+  ([#90](https://github.com/W00D00/home-assistant-elero/issues/90), version 4.19.0)
