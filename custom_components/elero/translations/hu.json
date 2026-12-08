@@ -80,7 +80,7 @@
             "tilt_step": "Lamella léptetés ideje",
             "travel_time_up": "Menetidő fel",
             "travel_time_down": "Menetidő le",
-            "travel_midpoint": "Állás a menetidő felénél",
+            "travel_midpoint": "Állás a menetidő felénél lefelé",
             "travel_midpoint_up": "Állás a menetidő felénél felfelé",
             "travel_learning": "Menetidők tanulása"
           },
@@ -90,7 +90,7 @@
             "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához.",
             "travel_time_up": "Ennyi másodperc alatt ér a cover a teljesen zárt állásból a teljesen nyitottba. Menetidővel a pozíciót a mozgás idejéből becsüli, és bármilyen pozíció beállítható (0 = ki, ekkor a vevő csak a vég- és a programozott állásokat jelenti).",
             "travel_time_down": "Ennyi másodperc alatt ér a cover a teljesen nyitott állásból a teljesen zártba. Ha csak az egyik menetidő van megadva, mindkét irányra azt használja.",
-            "travel_midpoint": "Hol áll a cover (%) a menetidő felénél, ha nem egyenletesen halad: a redőny fent (vastag tekercs) gyorsabban halad, lent pedig csak a lamellák közti rések záródnak. Így mérd: állítsd 50%-ra, és becsüld meg, hol áll meg (pl. 33%, ha kétharmadáig ment le). 50 = egyenletesen halad. Ha a felfelé értéke is meg van adva, ez csak lefelé érvényes.",
+            "travel_midpoint": "Hol áll a cover (%) a menetidő felénél, ha nem egyenletesen halad: a redőny fent (vastag tekercs) gyorsabban halad, lent pedig csak a lamellák közti rések záródnak. Így mérd: állítsd 50%-ra, és becsüld meg, hol áll meg (pl. 33%, ha kétharmadáig ment le). 50 = egyenletesen halad. Felfelé is ez érvényes, amíg a felfelé értéke nincs megadva.",
             "travel_midpoint_up": "Ugyanez felfelé, teljesen zárt állásból indulva, ha a cover felfelé másképp halad (pl. a redőny először csak a lamellák közti réseket nyitja). Így mérd: zárt állásból állítsd 50%-ra, és becsüld meg, hol áll meg. 0 = ugyanaz, mint lefelé.",
             "travel_learning": "A Home Assistantből indított, végállástól végállásig tartó teljes utakat (pl. reggeli nyitás, esti zárás) méri, és a fenti menetidőket az utolsó öt út mediánjával naprakészen tartja. Menetidő nélküli redőny az első teljes utak után kap menetidőt. A távirányítóval indított utakat nem használja. Kapcsold ki, ha a kézzel beállított menetidőket meg akarod tartani.",
             "invert_direction": "Napellenzőhöz és minden olyan árnyékolóhoz kapcsold be, amely a felső végállásban zárt: a felső végállás zárva (0 %), az alsó nyitva (100 %) jelenik meg, a nyitás LE, a zárás FEL parancsot küld, és a pozíció csúszka is fordított. A fel/le menetidők továbbra is a motor irányai (a távirányító FEL/LE gombja)."
@@ -108,7 +108,7 @@
             "tilt_step": "Lamella léptetés ideje",
             "travel_time_up": "Menetidő fel",
             "travel_time_down": "Menetidő le",
-            "travel_midpoint": "Állás a menetidő felénél",
+            "travel_midpoint": "Állás a menetidő felénél lefelé",
             "travel_midpoint_up": "Állás a menetidő felénél felfelé",
             "travel_learning": "Menetidők tanulása"
           },
@@ -118,7 +118,7 @@
             "tilt_step": "A Lamella léptetés művelet (elero.tilt_step) alapértelmezett ideje a FEL/LE és a STOP között, pl. a lamellák kis elfordításához.",
             "travel_time_up": "Ennyi másodperc alatt ér a cover a teljesen zárt állásból a teljesen nyitottba. Menetidővel a pozíciót a mozgás idejéből becsüli, és bármilyen pozíció beállítható (0 = ki, ekkor a vevő csak a vég- és a programozott állásokat jelenti).",
             "travel_time_down": "Ennyi másodperc alatt ér a cover a teljesen nyitott állásból a teljesen zártba. Ha csak az egyik menetidő van megadva, mindkét irányra azt használja.",
-            "travel_midpoint": "Hol áll a cover (%) a menetidő felénél, ha nem egyenletesen halad: a redőny fent (vastag tekercs) gyorsabban halad, lent pedig csak a lamellák közti rések záródnak. Így mérd: állítsd 50%-ra, és becsüld meg, hol áll meg (pl. 33%, ha kétharmadáig ment le). 50 = egyenletesen halad. Ha a felfelé értéke is meg van adva, ez csak lefelé érvényes.",
+            "travel_midpoint": "Hol áll a cover (%) a menetidő felénél, ha nem egyenletesen halad: a redőny fent (vastag tekercs) gyorsabban halad, lent pedig csak a lamellák közti rések záródnak. Így mérd: állítsd 50%-ra, és becsüld meg, hol áll meg (pl. 33%, ha kétharmadáig ment le). 50 = egyenletesen halad. Felfelé is ez érvényes, amíg a felfelé értéke nincs megadva.",
             "travel_midpoint_up": "Ugyanez felfelé, teljesen zárt állásból indulva, ha a cover felfelé másképp halad (pl. a redőny először csak a lamellák közti réseket nyitja). Így mérd: zárt állásból állítsd 50%-ra, és becsüld meg, hol áll meg. 0 = ugyanaz, mint lefelé.",
             "travel_learning": "A Home Assistantből indított, végállástól végállásig tartó teljes utakat (pl. reggeli nyitás, esti zárás) méri, és a fenti menetidőket az utolsó öt út mediánjával naprakészen tartja. Menetidő nélküli redőny az első teljes utak után kap menetidőt. A távirányítóval indított utakat nem használja. Kapcsold ki, ha a kézzel beállított menetidőket meg akarod tartani.",
             "invert_direction": "Napellenzőhöz és minden olyan árnyékolóhoz kapcsold be, amely a felső végállásban zárt: a felső végállás zárva (0 %), az alsó nyitva (100 %) jelenik meg, a nyitás LE, a zárás FEL parancsot küld, és a pozíció csúszka is fordított. A fel/le menetidők továbbra is a motor irányai (a távirányító FEL/LE gombja)."

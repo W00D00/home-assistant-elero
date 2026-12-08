@@ -184,12 +184,13 @@ its own:
   [Position from travel time](#position-from-travel-time). If only one is set,
   it is used for both directions. With *Learn travel times* on, they are filled
   in and kept up to date automatically.
-- *Position at half travel time* (default 50 %): where the cover is after half
+- *Position at half travel time down* (default 50 %): where the cover is after half
   of its travel time, for covers that do not move evenly, such as roller
-  shutters. See [Position from travel time](#position-from-travel-time).
+  shutters. It applies to both directions while the one up is 0. See
+  [Position from travel time](#position-from-travel-time).
 - *Position at half travel time up* (default 0 = the same as down): the same on
   the way up, for covers that move differently up and down. When set, *Position
-  at half travel time* is used on the way down only.
+  at half travel time down* is used on the way down only.
 - *Learn travel times* (default on): measure every full run from one end
   position to the other started by Home Assistant and save the travel times
   learned from them. Turn it off to keep travel times set by hand. See
@@ -470,7 +471,7 @@ take the average; one decimal is enough.
 thick, so it moves faster; at the bottom the last seconds only close the gaps
 between the slats. So after half of the travel time a roller shutter is often
 well below the middle (in a test, two thirds down). *Position at half travel
-time* corrects this: set the position to 50 % in Home Assistant, estimate where
+time down* corrects this: set the position to 50 % in Home Assistant, estimate where
 the cover stops (e.g. 33 % if it went two thirds down) and enter that value.
 The estimate then follows two straight lines through that point, in both
 directions. Leave 50 % for covers that move evenly, such as most venetian
@@ -482,10 +483,10 @@ may fit going down but not going up (in a test, 50 % from closed stopped at
 about two thirds open). Then set *Position at half travel time up* as well:
 from fully closed, set the position to 50 % and estimate where the cover
 stops (e.g. 67 % if it is two thirds open, then fine-tune: higher if it still
-goes too far). *Position at half travel time* is then used on the way down
+goes too far). *Position at half travel time down* is then used on the way down
 only. When the cover turns around, the estimate continues on the curve of the
 new direction from the same position, so it does not jump. With 0 (the
-default) both directions use *Position at half travel time*. Asked for in
+default) both directions use *Position at half travel time down*. Asked for in
 [#90](https://github.com/W00D00/home-assistant-elero/issues/90) by
 [@Ric3200](https://github.com/Ric3200).
 
@@ -516,7 +517,7 @@ answer after 0.74 s`), *Set position* logs the planned move
 logs how late its timer fired and how late it was written, with the estimate
 at that moment (`timed stop written 0.01 s after it was due ..., estimate 40.0,
 target 40.0`). If a cover still stops in the wrong place while these values
-are small, adjust *Position at half travel time*. These improvements came from
+are small, adjust *Position at half travel time down*. These improvements came from
 the measurements of [@Ric3200](https://github.com/Ric3200) in
 [#90](https://github.com/W00D00/home-assistant-elero/issues/90).
 
@@ -562,7 +563,7 @@ How exact it is: on a test installation, runs of the same cover differed by
 up to 1.5 seconds on a 22 second roller shutter (going down) and by less than
 1 second on a 68 second venetian blind; the median of five runs evens this
 out to about 1–2 % of the position. *Position at half
-travel time* cannot be learned, as the receiver reports nothing in the
+travel time* (down and up) cannot be learned, as the receiver reports nothing in the
 middle; set it by hand.
 
 Requested in [#35](https://github.com/W00D00/home-assistant-elero/issues/35) by
