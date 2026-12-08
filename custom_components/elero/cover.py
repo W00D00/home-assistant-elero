@@ -53,6 +53,7 @@ from .const import (
     CONF_TRANSMITTER_SERIAL_NUMBER,
     CONF_TRAVEL_LEARNING,
     CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_MIDPOINT_UP,
     CONF_TRAVEL_SAMPLES_DOWN,
     CONF_TRAVEL_SAMPLES_UP,
     CONF_TRAVEL_TIME_DOWN,
@@ -64,6 +65,7 @@ from .const import (
     DEFAULT_TILT_STEP,
     DEFAULT_TRAVEL_LEARNING,
     DEFAULT_TRAVEL_MIDPOINT,
+    DEFAULT_TRAVEL_MIDPOINT_UP,
     DEFAULT_TRAVEL_TIME,
     DEFAULT_VENTILATION_POSITION,
     DIRECTION_UP,
@@ -419,6 +421,9 @@ async def async_setup_entry(
             travel_time_up=options.get(CONF_TRAVEL_TIME_UP, DEFAULT_TRAVEL_TIME),
             travel_time_down=options.get(CONF_TRAVEL_TIME_DOWN, DEFAULT_TRAVEL_TIME),
             travel_midpoint=options.get(CONF_TRAVEL_MIDPOINT, DEFAULT_TRAVEL_MIDPOINT),
+            travel_midpoint_up=options.get(
+                CONF_TRAVEL_MIDPOINT_UP, DEFAULT_TRAVEL_MIDPOINT_UP
+            ),
             travel_learning=options.get(CONF_TRAVEL_LEARNING, DEFAULT_TRAVEL_LEARNING),
             invert_direction=options.get(
                 CONF_INVERT_DIRECTION, DEFAULT_INVERT_DIRECTION
@@ -636,6 +641,7 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         travel_time_up: float = DEFAULT_TRAVEL_TIME,
         travel_time_down: float = DEFAULT_TRAVEL_TIME,
         travel_midpoint: float = DEFAULT_TRAVEL_MIDPOINT,
+        travel_midpoint_up: float = DEFAULT_TRAVEL_MIDPOINT_UP,
         travel_learning: bool = DEFAULT_TRAVEL_LEARNING,
         travel_samples_up: list[float] | None = None,
         travel_samples_down: list[float] | None = None,
@@ -652,11 +658,14 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         # One travel time is enough: the other direction takes the same.
         self._travel: TravelCalculator | None = None
         self._travel_midpoint = travel_midpoint
+        # 0: the same as on the way down.
+        self._travel_midpoint_up = travel_midpoint_up or None
         if travel_time_up > 0 or travel_time_down > 0:
             self._travel = TravelCalculator(
                 travel_time_up or travel_time_down,
                 travel_time_down or travel_time_up,
                 travel_midpoint,
+                self._travel_midpoint_up,
             )
         self._last_command_time: float | None = None
         self._last_command_payload: int | None = None
@@ -986,7 +995,12 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
             travel = self._travel
             if travel is None:
                 # The other direction takes the same until it is learned.
-                self._travel = TravelCalculator(learned, learned, self._travel_midpoint)
+                self._travel = TravelCalculator(
+                    learned,
+                    learned,
+                    self._travel_midpoint,
+                    self._travel_midpoint_up,
+                )
                 self._attr_supported_features |= CoverEntityFeature.SET_POSITION
             elif direction == TRAVEL_UP:
                 travel.travel_time_up = learned

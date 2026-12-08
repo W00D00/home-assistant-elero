@@ -187,6 +187,9 @@ its own:
 - *Position at half travel time* (default 50 %): where the cover is after half
   of its travel time, for covers that do not move evenly, such as roller
   shutters. See [Position from travel time](#position-from-travel-time).
+- *Position at half travel time up* (default 0 = the same as down): the same on
+  the way up, for covers that move differently up and down. When set, *Position
+  at half travel time* is used on the way down only.
 - *Learn travel times* (default on): measure every full run from one end
   position to the other started by Home Assistant and save the travel times
   learned from them. Turn it off to keep travel times set by hand. See
@@ -472,6 +475,19 @@ the cover stops (e.g. 33 % if it went two thirds down) and enter that value.
 The estimate then follows two straight lines through that point, in both
 directions. Leave 50 % for covers that move evenly, such as most venetian
 blinds.
+
+**Up and down can differ.** On the way up a roller shutter first only opens
+the gaps between the slats, then rolls up ever faster, so the same midpoint
+may fit going down but not going up (in a test, 50 % from closed stopped at
+about two thirds open). Then set *Position at half travel time up* as well:
+from fully closed, set the position to 50 % and estimate where the cover
+stops (e.g. 67 % if it is two thirds open, then fine-tune: higher if it still
+goes too far). *Position at half travel time* is then used on the way down
+only. When the cover turns around, the estimate continues on the curve of the
+new direction from the same position, so it does not jump. With 0 (the
+default) both directions use *Position at half travel time*. Asked for in
+[#90](https://github.com/W00D00/home-assistant-elero/issues/90) by
+[@Ric3200](https://github.com/Ric3200).
 
 Limits of the estimate:
 
@@ -1256,6 +1272,6 @@ Thanks to everyone who has contributed to this integration:
   position as closed, which led to the inverted direction setting
   ([#88](https://github.com/W00D00/home-assistant-elero/issues/88), version 4.18.0)
 - [Ric3200](https://github.com/Ric3200): measured and analysed the overshoot of
-  the time based *Set position*, which led to the timing fixes and the timing
-  debug log ([#90](https://github.com/W00D00/home-assistant-elero/issues/90),
-  version 4.19.0)
+  the time based *Set position*, which led to the timing fixes, the timing
+  debug log and the midpoint per direction
+  ([#90](https://github.com/W00D00/home-assistant-elero/issues/90), version 4.19.0)

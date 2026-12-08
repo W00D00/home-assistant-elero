@@ -36,6 +36,7 @@ from custom_components.elero import (
 )
 from custom_components.elero.const import (
     CONF_TRAVEL_MIDPOINT,
+    CONF_TRAVEL_MIDPOINT_UP,
     CONF_TRAVEL_TIME_DOWN,
     CONF_TRAVEL_TIME_UP,
 )
@@ -108,13 +109,18 @@ def test_calculator_midpoint() -> None:
 
 
 def _entry(
-    up: float = 20, down: float = 10, midpoint: int | None = None
+    up: float = 20,
+    down: float = 10,
+    midpoint: int | None = None,
+    midpoint_up: int | None = None,
 ) -> MockConfigEntry:
     cover = cover_options(1, "Living room", features=["up", "down", "stop"])
     cover[CONF_TRAVEL_TIME_UP] = up
     cover[CONF_TRAVEL_TIME_DOWN] = down
     if midpoint is not None:
         cover[CONF_TRAVEL_MIDPOINT] = midpoint
+    if midpoint_up is not None:
+        cover[CONF_TRAVEL_MIDPOINT_UP] = midpoint_up
     return elero_entry([cover])
 
 
@@ -506,3 +512,40 @@ async def test_timed_stop_debug_log(
     assert "timed stop written" in caplog.text
     assert "target 40.0" in caplog.text
     assert "waited 0.00 s for the line" in caplog.text
+
+
+def test_calculator_midpoint_per_direction() -> None:
+    """Up: 60 % after half of the time, down: 33 %."""
+    travel = TravelCalculator(20, 20, midpoint=33, midpoint_up=60)
+    travel.set_position(0)
+    travel.start(DIRECTION_UP, 0)
+    assert travel.position(10) == pytest.approx(60)
+    travel.stop(10)
+    assert travel.position(50) == pytest.approx(60)
+    # Turning back: the down curve takes over from the same position.
+    travel.start(DIRECTION_DOWN, 50)
+    assert travel.position(50) == pytest.approx(60)
+    assert travel.position(70) == pytest.approx(0)
+    travel.set_position(100)
+    travel.start(DIRECTION_DOWN, 0)
+    assert travel.position(10) == pytest.approx(33)
+    # The time to a position follows the curve of the direction.
+    assert travel.travel_time(0, 60) == pytest.approx(10)
+    assert travel.travel_time(100, 33) == pytest.approx(10)
+    # 0 or None: the same as down.
+    travel.midpoint_up = 0
+    assert travel.travel_time(0, 33) == pytest.approx(10)
+
+
+async def test_set_position_with_midpoint_up(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """From closed to 50 % with a curve of its own on the way up."""
+    stick.status[1] = STATUS_BOTTOM
+    await _setup(hass, _entry(up=20, down=20, midpoint=33, midpoint_up=60))
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 60})
+    await _wait(hass, clock, 9.8)
+    assert _payloads(stick) == [PAYLOAD_UP]
+    await _wait(hass, clock, 0.4)
+    assert _payloads(stick) == [PAYLOAD_UP, PAYLOAD_STOP]
+    assert _near(hass, 60)

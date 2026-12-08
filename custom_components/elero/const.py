@@ -56,6 +56,8 @@ CONF_TILT_STEP = "tilt_step"
 CONF_TRAVEL_TIME_UP = "travel_time_up"
 CONF_TRAVEL_TIME_DOWN = "travel_time_down"
 CONF_TRAVEL_MIDPOINT = "travel_midpoint"
+# Position at half of the travel time up; 0 = the same as travel_midpoint.
+CONF_TRAVEL_MIDPOINT_UP = "travel_midpoint_up"
 CONF_TRAVEL_LEARNING = "travel_learning"
 # Top end position = closed (awnings: UP retracts the fabric).
 CONF_INVERT_DIRECTION = "invert_direction"
@@ -90,6 +92,7 @@ MAX_TILT_STEP = 10000
 DEFAULT_TRAVEL_TIME = 0
 # Position (%) after half of the travel time; 50 = the cover moves evenly.
 DEFAULT_TRAVEL_MIDPOINT = 50
+DEFAULT_TRAVEL_MIDPOINT_UP = 0
 # Learn the travel times from full runs started by Home Assistant.
 DEFAULT_TRAVEL_LEARNING = True
 # Off: top end position = open, the behaviour before 4.18.0.
