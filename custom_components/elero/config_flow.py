@@ -141,9 +141,10 @@ COVER_TRAVEL_SETTINGS = {
 }
 # Shown after the travel times in the cover form.
 # 0 = the same as on the way down.
+# Up first, like the travel times.
 COVER_TRAVEL_SHAPE_SETTINGS = {
-    CONF_TRAVEL_MIDPOINT: DEFAULT_TRAVEL_MIDPOINT,
     CONF_TRAVEL_MIDPOINT_UP: DEFAULT_TRAVEL_MIDPOINT_UP,
+    CONF_TRAVEL_MIDPOINT: DEFAULT_TRAVEL_MIDPOINT,
 }
 
 

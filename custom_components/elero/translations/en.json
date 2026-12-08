@@ -80,8 +80,8 @@
             "tilt_step": "Tilt step time",
             "travel_time_up": "Travel time up",
             "travel_time_down": "Travel time down",
-            "travel_midpoint": "Position at half travel time down",
             "travel_midpoint_up": "Position at half travel time up",
+            "travel_midpoint": "Position at half travel time down",
             "travel_learning": "Learn travel times"
           },
           "data_description": {
@@ -90,8 +90,8 @@
             "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little.",
             "travel_time_up": "Seconds the cover needs from fully closed to fully open. With a travel time, the position is estimated from the movement time and any position can be set (0 = off, then the receiver only reports end and programmed positions).",
             "travel_time_down": "Seconds the cover needs from fully open to fully closed. If only one travel time is set, it is used for both directions.",
-            "travel_midpoint": "Where the cover is (%) after half of its travel time, for covers that do not move evenly: a roller shutter moves faster near the top (thick roll) and only closes the slat gaps at the bottom. Find it by setting the position to 50 % and estimating where it stops (e.g. 33 % if it went two thirds down). 50 = moves evenly. Used on the way up as well, unless the position at half travel time up is set.",
             "travel_midpoint_up": "The same on the way up, from fully closed, if the cover moves differently there (e.g. a roller shutter first only opens the slat gaps). Find it by setting the position to 50 % from closed and estimating where it stops. 0 = same as down.",
+            "travel_midpoint": "Where the cover is (%) after half of its travel time, for covers that do not move evenly: a roller shutter moves faster near the top (thick roll) and only closes the slat gaps at the bottom. Find it by setting the position to 50 % and estimating where it stops (e.g. 33 % if it went two thirds down). 50 = moves evenly. Used on the way up as well, unless the position at half travel time up is set.",
             "travel_learning": "Measure every full run started by Home Assistant from one end position to the other (e.g. opening in the morning, closing in the evening) and keep the travel times above up to date with the median of the last five runs. A cover without travel times gets them after its first full runs. Runs started by a remote are not used. Turn off to keep travel times set by hand.",
             "invert_direction": "Turn on for awnings and other covers that are closed in their top end position: the top end position is shown as closed (0 %), the bottom end position as open (100 %), open sends DOWN and close sends UP, and the position slider is inverted. Travel times up/down stay the directions of the motor (UP/DOWN buttons of the remote)."
           }
@@ -108,8 +108,8 @@
             "tilt_step": "Tilt step time",
             "travel_time_up": "Travel time up",
             "travel_time_down": "Travel time down",
-            "travel_midpoint": "Position at half travel time down",
             "travel_midpoint_up": "Position at half travel time up",
+            "travel_midpoint": "Position at half travel time down",
             "travel_learning": "Learn travel times"
           },
           "data_description": {
@@ -118,8 +118,8 @@
             "tilt_step": "Default time between UP/DOWN and STOP of the Tilt step action (elero.tilt_step), e.g. to turn the slats a little.",
             "travel_time_up": "Seconds the cover needs from fully closed to fully open. With a travel time, the position is estimated from the movement time and any position can be set (0 = off, then the receiver only reports end and programmed positions).",
             "travel_time_down": "Seconds the cover needs from fully open to fully closed. If only one travel time is set, it is used for both directions.",
-            "travel_midpoint": "Where the cover is (%) after half of its travel time, for covers that do not move evenly: a roller shutter moves faster near the top (thick roll) and only closes the slat gaps at the bottom. Find it by setting the position to 50 % and estimating where it stops (e.g. 33 % if it went two thirds down). 50 = moves evenly. Used on the way up as well, unless the position at half travel time up is set.",
             "travel_midpoint_up": "The same on the way up, from fully closed, if the cover moves differently there (e.g. a roller shutter first only opens the slat gaps). Find it by setting the position to 50 % from closed and estimating where it stops. 0 = same as down.",
+            "travel_midpoint": "Where the cover is (%) after half of its travel time, for covers that do not move evenly: a roller shutter moves faster near the top (thick roll) and only closes the slat gaps at the bottom. Find it by setting the position to 50 % and estimating where it stops (e.g. 33 % if it went two thirds down). 50 = moves evenly. Used on the way up as well, unless the position at half travel time up is set.",
             "travel_learning": "Measure every full run started by Home Assistant from one end position to the other (e.g. opening in the morning, closing in the evening) and keep the travel times above up to date with the median of the last five runs. A cover without travel times gets them after its first full runs. Runs started by a remote are not used. Turn off to keep travel times set by hand.",
             "invert_direction": "Turn on for awnings and other covers that are closed in their top end position: the top end position is shown as closed (0 %), the bottom end position as open (100 %), open sends DOWN and close sends UP, and the position slider is inverted. Travel times up/down stay the directions of the motor (UP/DOWN buttons of the remote)."
           }

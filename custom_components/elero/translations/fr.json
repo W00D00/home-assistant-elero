@@ -80,8 +80,8 @@
             "tilt_step": "Durée du pas d’inclinaison",
             "travel_time_up": "Temps de montée",
             "travel_time_down": "Temps de descente",
-            "travel_midpoint": "Position à mi-temps de course en descente",
             "travel_midpoint_up": "Position à mi-temps de course en montée",
+            "travel_midpoint": "Position à mi-temps de course en descente",
             "travel_learning": "Apprendre les temps de course"
           },
           "data_description": {
@@ -90,8 +90,8 @@
             "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames.",
             "travel_time_up": "Secondes nécessaires pour passer de complètement fermé à complètement ouvert. Avec un temps de course, la position est estimée à partir de la durée du mouvement et toute position peut être réglée (0 = désactivé, le récepteur ne signale alors que les fins de course et les positions programmées).",
             "travel_time_down": "Secondes nécessaires pour passer de complètement ouvert à complètement fermé. Si un seul temps est indiqué, il sert pour les deux sens.",
-            "travel_midpoint": "Position (%) du volet après la moitié du temps de course, pour les volets qui ne se déplacent pas régulièrement : un volet roulant descend plus vite en haut (enroulement épais) et ne fait que fermer les jours entre les lames en bas. Pour la trouver, réglez la position sur 50 % et estimez où il s'arrête (par ex. 33 % s'il est descendu aux deux tiers). 50 = mouvement régulier. Vaut aussi en montée, sauf si la position à mi-temps de course en montée est réglée.",
             "travel_midpoint_up": "La même chose en montée, depuis la position fermée, si le volet s'y déplace autrement (par ex. un volet roulant ouvre d'abord seulement les jours entre les lames). Pour la trouver, réglez la position sur 50 % depuis fermé et estimez où il s'arrête. 0 = comme en descente.",
+            "travel_midpoint": "Position (%) du volet après la moitié du temps de course, pour les volets qui ne se déplacent pas régulièrement : un volet roulant descend plus vite en haut (enroulement épais) et ne fait que fermer les jours entre les lames en bas. Pour la trouver, réglez la position sur 50 % et estimez où il s'arrête (par ex. 33 % s'il est descendu aux deux tiers). 50 = mouvement régulier. Vaut aussi en montée, sauf si la position à mi-temps de course en montée est réglée.",
             "travel_learning": "Chaque course complète lancée par Home Assistant d'une fin de course à l'autre (p. ex. ouverture le matin, fermeture le soir) est mesurée, et les temps de course ci-dessus sont tenus à jour avec la médiane des cinq dernières courses. Un volet sans temps de course les obtient après ses premières courses complètes. Les courses lancées par une télécommande ne sont pas utilisées. Désactivez pour garder des temps saisis à la main.",
             "invert_direction": "À activer pour les stores bannes et autres volets fermés en fin de course haute : la fin de course haute est affichée fermée (0 %), la basse ouverte (100 %), ouvrir envoie DESCENTE et fermer MONTÉE, et le curseur de position est inversé. Les temps de course montée/descente restent les sens du moteur (touches MONTÉE/DESCENTE de la télécommande)."
           }
@@ -108,8 +108,8 @@
             "tilt_step": "Durée du pas d’inclinaison",
             "travel_time_up": "Temps de montée",
             "travel_time_down": "Temps de descente",
-            "travel_midpoint": "Position à mi-temps de course en descente",
             "travel_midpoint_up": "Position à mi-temps de course en montée",
+            "travel_midpoint": "Position à mi-temps de course en descente",
             "travel_learning": "Apprendre les temps de course"
           },
           "data_description": {
@@ -118,8 +118,8 @@
             "tilt_step": "Durée par défaut entre MONTÉE/DESCENTE et STOP de l’action Pas d’inclinaison (elero.tilt_step), par exemple pour orienter un peu les lames.",
             "travel_time_up": "Secondes nécessaires pour passer de complètement fermé à complètement ouvert. Avec un temps de course, la position est estimée à partir de la durée du mouvement et toute position peut être réglée (0 = désactivé, le récepteur ne signale alors que les fins de course et les positions programmées).",
             "travel_time_down": "Secondes nécessaires pour passer de complètement ouvert à complètement fermé. Si un seul temps est indiqué, il sert pour les deux sens.",
-            "travel_midpoint": "Position (%) du volet après la moitié du temps de course, pour les volets qui ne se déplacent pas régulièrement : un volet roulant descend plus vite en haut (enroulement épais) et ne fait que fermer les jours entre les lames en bas. Pour la trouver, réglez la position sur 50 % et estimez où il s'arrête (par ex. 33 % s'il est descendu aux deux tiers). 50 = mouvement régulier. Vaut aussi en montée, sauf si la position à mi-temps de course en montée est réglée.",
             "travel_midpoint_up": "La même chose en montée, depuis la position fermée, si le volet s'y déplace autrement (par ex. un volet roulant ouvre d'abord seulement les jours entre les lames). Pour la trouver, réglez la position sur 50 % depuis fermé et estimez où il s'arrête. 0 = comme en descente.",
+            "travel_midpoint": "Position (%) du volet après la moitié du temps de course, pour les volets qui ne se déplacent pas régulièrement : un volet roulant descend plus vite en haut (enroulement épais) et ne fait que fermer les jours entre les lames en bas. Pour la trouver, réglez la position sur 50 % et estimez où il s'arrête (par ex. 33 % s'il est descendu aux deux tiers). 50 = mouvement régulier. Vaut aussi en montée, sauf si la position à mi-temps de course en montée est réglée.",
             "travel_learning": "Chaque course complète lancée par Home Assistant d'une fin de course à l'autre (p. ex. ouverture le matin, fermeture le soir) est mesurée, et les temps de course ci-dessus sont tenus à jour avec la médiane des cinq dernières courses. Un volet sans temps de course les obtient après ses premières courses complètes. Les courses lancées par une télécommande ne sont pas utilisées. Désactivez pour garder des temps saisis à la main.",
             "invert_direction": "À activer pour les stores bannes et autres volets fermés en fin de course haute : la fin de course haute est affichée fermée (0 %), la basse ouverte (100 %), ouvrir envoie DESCENTE et fermer MONTÉE, et le curseur de position est inversé. Les temps de course montée/descente restent les sens du moteur (touches MONTÉE/DESCENTE de la télécommande)."
           }

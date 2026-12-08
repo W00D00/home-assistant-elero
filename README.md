@@ -184,13 +184,13 @@ its own:
   [Position from travel time](#position-from-travel-time). If only one is set,
   it is used for both directions. With *Learn travel times* on, they are filled
   in and kept up to date automatically.
+- *Position at half travel time up* (default 0 = the same as down): the same on
+  the way up, for covers that move differently up and down. When set, *Position
+  at half travel time down* is used on the way down only.
 - *Position at half travel time down* (default 50 %): where the cover is after half
   of its travel time, for covers that do not move evenly, such as roller
   shutters. It applies to both directions while the one up is 0. See
   [Position from travel time](#position-from-travel-time).
-- *Position at half travel time up* (default 0 = the same as down): the same on
-  the way up, for covers that move differently up and down. When set, *Position
-  at half travel time down* is used on the way down only.
 - *Learn travel times* (default on): measure every full run from one end
   position to the other started by Home Assistant and save the travel times
   learned from them. Turn it off to keep travel times set by hand. See
