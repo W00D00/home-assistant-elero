@@ -50,6 +50,8 @@ CONF_YAML_IMPORTED = "yaml_imported"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_LIGHTS = "lights"
 CONF_DIMMABLE = "dimmable"
+# How long Dim up / Dim down hold the button of a dimmer (seconds).
+CONF_DIM_HOLD_TIME = "dim_hold_time"
 CONF_VENTILATION_POSITION = "ventilation_position"
 CONF_INTERMEDIATE_POSITION = "intermediate_position"
 CONF_TILT_STEP = "tilt_step"
@@ -99,6 +101,9 @@ DEFAULT_TRAVEL_LEARNING = True
 DEFAULT_INVERT_DIRECTION = False
 MIN_TRAVEL_TIME = 0
 MAX_TRAVEL_TIME = 300
+DEFAULT_DIM_HOLD_TIME = 1.0
+MIN_DIM_HOLD_TIME = 0.1
+MAX_DIM_HOLD_TIME = 5.0
 
 # Entity service: a short UP or DOWN followed by STOP, e.g. to turn the
 # slats of a venetian blind a little, like a short press on the remote.

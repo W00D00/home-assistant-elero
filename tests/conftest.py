@@ -27,6 +27,7 @@ from custom_components.elero.const import (
     CONF_CONNECTION,
     CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_DIM_HOLD_TIME,
     CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_GROUPS,
@@ -321,14 +322,20 @@ def group_options(
 
 
 def light_options(
-    channel: int, name: str | None = None, dimmable: bool = False
+    channel: int,
+    name: str | None = None,
+    dimmable: bool = False,
+    dim_hold_time: float | None = None,
 ) -> dict[str, Any]:
-    """Return the stored options of a light."""
-    return {
+    """Return the stored options of a light (without hold time: as before 4.20)."""
+    options = {
         CONF_CHANNEL: channel,
         CONF_NAME: name or f"Light {channel}",
         CONF_DIMMABLE: dimmable,
     }
+    if dim_hold_time is not None:
+        options[CONF_DIM_HOLD_TIME] = dim_hold_time
+    return options
 
 
 def elero_entry(

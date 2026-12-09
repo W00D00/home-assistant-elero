@@ -42,6 +42,7 @@ from .const import (
     CONF_CONNECTION,
     CONF_COVERS,
     CONF_DEVICE_PATH,
+    CONF_DIM_HOLD_TIME,
     CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_GROUPS,
@@ -68,6 +69,7 @@ from .const import (
     CONNECTION_SERIAL,
     DEFAULT_BAUDRATE,
     DEFAULT_BYTESIZE,
+    DEFAULT_DIM_HOLD_TIME,
     DEFAULT_ELERO_DEVICE_CLASS,
     DEFAULT_INTERMEDIATE_POSITION,
     DEFAULT_INVERT_DIRECTION,
@@ -83,10 +85,12 @@ from .const import (
     DOMAIN,
     ELERO_COVER_DEVICE_CLASSES,
     MAX_CHANNEL,
+    MAX_DIM_HOLD_TIME,
     MAX_PROGRAMMED_POSITION,
     MAX_TILT_STEP,
     MAX_TRAVEL_TIME,
     MIN_CHANNEL,
+    MIN_DIM_HOLD_TIME,
     MIN_PROGRAMMED_POSITION,
     MIN_TILT_STEP,
     MIN_TRAVEL_TIME,
@@ -193,9 +197,19 @@ def group_option(
     }
 
 
-def light_option(name: str, channel: int, dimmable: bool = False) -> dict[str, Any]:
+def light_option(
+    name: str,
+    channel: int,
+    dimmable: bool = False,
+    dim_hold_time: float = DEFAULT_DIM_HOLD_TIME,
+) -> dict[str, Any]:
     """Build the stored options of a light."""
-    return {CONF_CHANNEL: channel, CONF_NAME: name, CONF_DIMMABLE: dimmable}
+    return {
+        CONF_CHANNEL: channel,
+        CONF_NAME: name,
+        CONF_DIMMABLE: dimmable,
+        CONF_DIM_HOLD_TIME: dim_hold_time,
+    }
 
 
 def entry_options(
@@ -255,11 +269,15 @@ def group_subentry(group: dict[str, Any]) -> ConfigSubentryData:
 
 def light_subentry(light: dict[str, Any]) -> ConfigSubentryData:
     """Return the subentry of a light built with light_option."""
+    data = {
+        CONF_CHANNEL: light[CONF_CHANNEL],
+        CONF_DIMMABLE: light.get(CONF_DIMMABLE, False),
+    }
+    # Lights migrated from before 4.20 have none: the light uses the default.
+    if CONF_DIM_HOLD_TIME in light:
+        data[CONF_DIM_HOLD_TIME] = light[CONF_DIM_HOLD_TIME]
     return ConfigSubentryData(
-        data={
-            CONF_CHANNEL: light[CONF_CHANNEL],
-            CONF_DIMMABLE: light.get(CONF_DIMMABLE, False),
-        },
+        data=data,
         subentry_type=SUBENTRY_LIGHT,
         title=light[CONF_NAME],
         unique_id=channel_subentry_unique_id(light[CONF_CHANNEL]),
@@ -951,6 +969,19 @@ class GroupSubentryFlow(ConfigSubentryFlow):
         )
 
 
+def _dim_hold_time_selector() -> NumberSelector:
+    """Return the selector of the hold time of Dim up / Dim down."""
+    return NumberSelector(
+        NumberSelectorConfig(
+            min=MIN_DIM_HOLD_TIME,
+            max=MAX_DIM_HOLD_TIME,
+            step=0.1,
+            unit_of_measurement="s",
+            mode=NumberSelectorMode.BOX,
+        )
+    )
+
+
 class LightSubentryFlow(ConfigSubentryFlow):
     """Add a light (switching or dimming receiver), or change one."""
 
@@ -965,6 +996,7 @@ class LightSubentryFlow(ConfigSubentryFlow):
                     user_input[CONF_NAME],
                     int(user_input[CONF_CHANNEL]),
                     user_input[CONF_DIMMABLE],
+                    float(user_input[CONF_DIM_HOLD_TIME]),
                 )
             )
             return self.async_create_entry(
@@ -982,6 +1014,9 @@ class LightSubentryFlow(ConfigSubentryFlow):
                     free
                 ),
                 vol.Required(CONF_DIMMABLE, default=False): BooleanSelector(),
+                vol.Required(
+                    CONF_DIM_HOLD_TIME, default=DEFAULT_DIM_HOLD_TIME
+                ): _dim_hold_time_selector(),
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema)
@@ -997,7 +1032,10 @@ class LightSubentryFlow(ConfigSubentryFlow):
                 entry,
                 subentry,
                 title=user_input[CONF_NAME],
-                data_updates={CONF_DIMMABLE: user_input[CONF_DIMMABLE]},
+                data_updates={
+                    CONF_DIMMABLE: user_input[CONF_DIMMABLE],
+                    CONF_DIM_HOLD_TIME: float(user_input[CONF_DIM_HOLD_TIME]),
+                },
             )
         return self.async_show_form(
             step_id="reconfigure",
@@ -1007,6 +1045,12 @@ class LightSubentryFlow(ConfigSubentryFlow):
                     vol.Required(
                         CONF_DIMMABLE, default=subentry.data.get(CONF_DIMMABLE, False)
                     ): BooleanSelector(),
+                    vol.Required(
+                        CONF_DIM_HOLD_TIME,
+                        default=subentry.data.get(
+                            CONF_DIM_HOLD_TIME, DEFAULT_DIM_HOLD_TIME
+                        ),
+                    ): _dim_hold_time_selector(),
                 }
             ),
             description_placeholders={CONF_CHANNEL: str(subentry.data[CONF_CHANNEL])},

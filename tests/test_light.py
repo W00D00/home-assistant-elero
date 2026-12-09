@@ -133,22 +133,36 @@ async def test_turn_off_sends_stop(
     assert hass.states.get(DIMMER).state == STATE_OFF
 
 
+@pytest.fixture
+def holds(monkeypatch: pytest.MonkeyPatch, stick: FakeStick) -> list[tuple]:
+    """Record the button holds (seconds, telegrams sent before) without waiting."""
+    recorded: list[tuple] = []
+    monkeypatch.setattr(
+        "custom_components.elero.light.time.sleep",
+        lambda seconds: recorded.append((seconds, list(stick.sent))),
+    )
+    return recorded
+
+
 @pytest.mark.parametrize(
-    ("effect", "expected"),
+    ("effect", "expected", "hold"),
     [
-        ("dim_up", [PAYLOAD_UP, PAYLOAD_BUTTON_RELEASED]),
-        ("dim_down", [PAYLOAD_DOWN, PAYLOAD_BUTTON_RELEASED]),
-        ("min_brightness", [PAYLOAD_VENTILATION_POS_TILTING]),
-        ("max_brightness", [PAYLOAD_INTERMEDIATE_POS]),
+        ("dim_up", [PAYLOAD_UP, PAYLOAD_BUTTON_RELEASED], [1.0]),
+        ("dim_down", [PAYLOAD_DOWN, PAYLOAD_BUTTON_RELEASED], [1.0]),
+        ("min_brightness", [PAYLOAD_VENTILATION_POS_TILTING], []),
+        ("max_brightness", [PAYLOAD_INTERMEDIATE_POS], []),
     ],
 )
 async def test_dimmer_effects(
     hass: HomeAssistant,
     light_entry: MockConfigEntry,
     stick: FakeStick,
+    holds: list[tuple],
     effect: str,
     expected: list[int],
+    hold: list[float],
 ) -> None:
+    """Dim up/down hold the button (default 1 s) before releasing it (#87)."""
     await _setup(hass, light_entry)
     stick.sent.clear()
 
@@ -160,7 +174,52 @@ async def test_dimmer_effects(
     )
 
     assert stick.sent == [((6,), payload) for payload in expected]
+    assert [seconds for seconds, _ in holds] == hold
+    # The hold is between the press and the release.
+    assert all(sent == [((6,), expected[0])] for _, sent in holds)
     assert hass.states.get(DIMMER).state == STATE_ON
+
+
+async def test_dim_hold_time_from_settings(
+    hass: HomeAssistant, stick: FakeStick, holds: list[tuple]
+) -> None:
+    """The hold time of a dimmer comes from its settings."""
+    stick.lights = {6}
+    entry = elero_entry(
+        [cover_options(1, "Living room")],
+        lights=[light_options(6, "Hall", dimmable=True, dim_hold_time=2.5)],
+    )
+    await _setup(hass, entry)
+    coordinator = entry.runtime_data.coordinator
+    guarded: list[bool] = []
+    real_send = coordinator.transmitter.button_released
+
+    def released(channel: int) -> None:
+        # Status queries wait while the button is held.
+        guarded.append(channel in coordinator._stop_deadlines)
+        real_send(channel)
+
+    coordinator.transmitter.button_released = released
+    stick.sent.clear()
+
+    await hass.services.async_call(
+        LIGHT_DOMAIN,
+        SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: DIMMER, ATTR_EFFECT: "dim_down"},
+        blocking=True,
+    )
+
+    assert [seconds for seconds, _ in holds] == [2.5]
+    assert stick.sent == [((6,), PAYLOAD_DOWN), ((6,), PAYLOAD_BUTTON_RELEASED)]
+    assert guarded == [True]
+    assert 6 not in coordinator._stop_deadlines
+
+    # Turning on stays a short press.
+    holds.clear()
+    await hass.services.async_call(
+        LIGHT_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: DIMMER}, blocking=True
+    )
+    assert holds == []
 
 
 async def test_unconfirmed_release_is_no_error(

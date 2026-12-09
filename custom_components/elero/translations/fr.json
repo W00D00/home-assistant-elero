@@ -176,20 +176,24 @@
           "data": {
             "name": "Nom",
             "channel": "Canal",
-            "dimmable": "Variable"
+            "dimmable": "Variable",
+            "dim_hold_time": "Durée d'appui pour varier"
           },
           "data_description": {
-            "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale."
+            "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale.",
+            "dim_hold_time": "Durée pendant laquelle augmenter et diminuer maintiennent le bouton (comme sur la télécommande). Plus long = pas de luminosité plus grand. Seulement pour les lumières variables."
           }
         },
         "reconfigure": {
           "title": "Modifier la lumière (canal {channel})",
           "data": {
             "name": "Nom",
-            "dimmable": "Variable"
+            "dimmable": "Variable",
+            "dim_hold_time": "Durée d'appui pour varier"
           },
           "data_description": {
-            "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale."
+            "dimmable": "Ajoute les effets augmenter, diminuer, luminosité minimale et luminosité maximale.",
+            "dim_hold_time": "Durée pendant laquelle augmenter et diminuer maintiennent le bouton (comme sur la télécommande). Plus long = pas de luminosité plus grand. Seulement pour les lumières variables."
           }
         }
       },

@@ -868,9 +868,10 @@ The integration may create these notices under *Settings → System → Repairs*
 Besides cover motors, Elero also makes radio receivers that switch or dim a
 light. Such a receiver can be added as a Home Assistant **light** entity.
 
-> **Not tested with real hardware yet.** The commands come from the light
-> branch of [matrixx567](https://github.com/matrixx567)'s fork, who used them
-> with his receivers, but this version was only tested with an emulated stick.
+> **Only tested by a few users.** The commands come from the light branch of
+> [matrixx567](https://github.com/matrixx567)'s fork. [hf31](https://github.com/hf31)
+> tested switching and dimming with a Weinor BiRec LED dimmer
+> ([#87](https://github.com/W00D00/home-assistant-elero/issues/87)).
 > If you have such a receiver, please tell us in an
 > [issue](https://github.com/W00D00/home-assistant-elero/issues) whether it works.
 
@@ -881,9 +882,11 @@ light. Such a receiver can be added as a Home Assistant **light** entity.
 2. *Settings → Devices & services → Elero → Add light*.
 3. Enter a **name**, pick the **channel** (only taught channels without a cover
    or light are offered) and switch on **Dimmable** if the receiver is a dimmer.
+4. **Dim hold time** (dimmers only, 0.1–5 s, default 1 s): how long *Dim up*
+   and *Dim down* hold the button, see [Dimming](#dimming).
 
-*Change light* (⚙ on the device page of the light) changes the name and
-*Dimmable* (the channel stays); delete a light on the Elero page. The channels of covers and lights never overlap: a
+*Change light* (⚙ on the device page of the light) changes the name,
+*Dimmable* and the *Dim hold time* (the channel stays); delete a light on the Elero page. The channels of covers and lights never overlap: a
 channel used by a light is not offered for a cover and the other way round.
 
 Each light is a device of its own (model *Elero light* or *Elero dimmer*),
@@ -899,14 +902,43 @@ The receiver is controlled like with a hand-held remote:
 | --------------------------- | ------------------------------------------------ |
 | Turn on                     | UP, then *button released* (a short press)       |
 | Turn off                    | STOP                                             |
-| Effect *Dim up*             | UP, then *button released*                       |
-| Effect *Dim down*           | DOWN, then *button released*                     |
+| Effect *Dim up*             | UP, held for the *Dim hold time*, then *button released* |
+| Effect *Dim down*           | DOWN, held for the *Dim hold time*, then *button released* |
 | Effect *Minimum brightness* | the ventilation command (stored minimum)         |
 | Effect *Maximum brightness* | the intermediate command (stored maximum)        |
 
 The effects are only offered for lights marked *Dimmable*. Elero dimmers do not
 report a brightness in percent, so the light has no brightness slider; it is
 either on or off.
+
+### Dimming
+
+An Elero dimmer behaves like its hand-held remote: a **short press** of UP only
+switches the light on, and the brightness changes **only while UP or DOWN is
+held**, until the maximum or minimum is reached. So *Dim up* and *Dim down*
+send UP or DOWN, wait for the **Dim hold time** and only then send *button
+released*. Each call is one brightness step:
+
+- a longer hold time gives a bigger step, a shorter one a finer step;
+- the time it takes your dimmer to go from minimum to maximum is the longest
+  useful hold time;
+- call the effect several times (e.g. in a script) for a bigger change.
+
+Example: one step brighter from a dashboard button or an automation:
+
+```yaml
+action: light.turn_on
+target:
+  entity_id: light.terrace
+data:
+  effect: dim_up
+```
+
+While the button is held (up to the last 2.5 s of the hold), the regular status
+queries of the stick wait, like before a timed stop of a cover. Commands, e.g.
+to covers, still go out right away. The default 1 s is a good start. Before version 4.20.0, *Dim up* and *Dim down* were a short press
+and did nothing on a light that was already on
+([#87](https://github.com/W00D00/home-assistant-elero/issues/87)).
 
 The *button released* telegram (payload `0x00`) tells the receiver that the
 button was let go, so it sees a short press. It is only sent for lights; covers
@@ -1271,7 +1303,9 @@ Thanks to everyone who has contributed to this integration:
   ([#83](https://github.com/W00D00/home-assistant-elero/issues/83), version 4.17.0)
 - [hf31](https://github.com/hf31): asked for awnings that show the top end
   position as closed, which led to the inverted direction setting
-  ([#88](https://github.com/W00D00/home-assistant-elero/issues/88), version 4.18.0)
+  ([#88](https://github.com/W00D00/home-assistant-elero/issues/88), version 4.18.0),
+  and tested the lights with a Weinor dimmer, which led to the dim hold time
+  ([#87](https://github.com/W00D00/home-assistant-elero/issues/87), version 4.20.0)
 - [Ric3200](https://github.com/Ric3200): measured and analysed the overshoot of
   the time based *Set position*, which led to the timing fixes, the timing
   debug log and the midpoint per direction

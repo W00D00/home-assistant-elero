@@ -176,20 +176,24 @@
           "data": {
             "name": "Name",
             "channel": "Kanal",
-            "dimmable": "Dimmbar"
+            "dimmable": "Dimmbar",
+            "dim_hold_time": "Haltezeit beim Dimmen"
           },
           "data_description": {
-            "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu."
+            "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu.",
+            "dim_hold_time": "Wie lange heller dimmen und dunkler dimmen die Taste halten (wie auf dem Handsender). Länger = größerer Helligkeitsschritt. Nur für dimmbare Lichter."
           }
         },
         "reconfigure": {
           "title": "Licht ändern (Kanal {channel})",
           "data": {
             "name": "Name",
-            "dimmable": "Dimmbar"
+            "dimmable": "Dimmbar",
+            "dim_hold_time": "Haltezeit beim Dimmen"
           },
           "data_description": {
-            "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu."
+            "dimmable": "Fügt die Effekte heller dimmen, dunkler dimmen, minimale Helligkeit und maximale Helligkeit hinzu.",
+            "dim_hold_time": "Wie lange heller dimmen und dunkler dimmen die Taste halten (wie auf dem Handsender). Länger = größerer Helligkeitsschritt. Nur für dimmbare Lichter."
           }
         }
       },
