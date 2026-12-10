@@ -950,6 +950,20 @@ The receiver is not taught to that channel of the stick (any more), for example
 after a power cut. Teach it again; the cover comes back within an hour without a
 restart. See [Channels not taught to the stick](#channels-not-taught-to-the-stick).
 
+**A cover is always unavailable, but the hand-held remote moves it, and the stick reports its channel as taught.**
+
+The stick asks the receiver for its state and gets no answer, so the debug log
+shows *No response from transmitter ... to 'Info'* for that channel. *Easy
+Check* only lists the channels stored in the stick; it does not tell whether
+the motor on that channel answers. Usually the channel of the stick still holds
+an old pairing, e.g. to a motor that was reset or replaced, or the receiver is
+too far from the stick. First try with the stick close to the cover (USB
+extension cable). If that does not help, delete the channel from the stick and
+teach it to the receiver again, following the manual of the stick; the
+hand-held remotes keep working. This solved
+[#92](https://github.com/W00D00/home-assistant-elero/issues/92), where channels
+1–4 were unavailable while 5–9 worked.
+
 **The ventilation or intermediate position does nothing.**
 
 These positions are programmed into the motor with the hand-held remote, the
@@ -1276,3 +1290,7 @@ Thanks to everyone who has contributed to this integration:
   the time based *Set position*, which led to the timing fixes, the timing
   debug log and the midpoint per direction
   ([#90](https://github.com/W00D00/home-assistant-elero/issues/90), version 4.19.0)
+- [soylentgreen17](https://github.com/soylentgreen17): reported and solved
+  covers that stayed unavailable because of an old pairing in the stick, which
+  led to the FAQ answer about it
+  ([#92](https://github.com/W00D00/home-assistant-elero/issues/92), version 4.19.1)
