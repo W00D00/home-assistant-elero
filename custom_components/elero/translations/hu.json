@@ -176,20 +176,24 @@
           "data": {
             "name": "Név",
             "channel": "Csatorna",
-            "dimmable": "Dimmelhető"
+            "dimmable": "Dimmelhető",
+            "dim_hold_time": "Dimmelési nyomva tartás"
           },
           "data_description": {
-            "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket."
+            "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket.",
+            "dim_hold_time": "Ennyi ideig tartja nyomva a gombot a fényerő fel és a fényerő le (mint a távirányítón). Hosszabb = nagyobb fényerő-lépés. Csak dimmelhető fényeknél."
           }
         },
         "reconfigure": {
           "title": "Lámpa módosítása ({channel}. csatorna)",
           "data": {
             "name": "Név",
-            "dimmable": "Dimmelhető"
+            "dimmable": "Dimmelhető",
+            "dim_hold_time": "Dimmelési nyomva tartás"
           },
           "data_description": {
-            "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket."
+            "dimmable": "Hozzáadja a fényerő fel, fényerő le, minimális fényerő és maximális fényerő effekteket.",
+            "dim_hold_time": "Ennyi ideig tartja nyomva a gombot a fényerő fel és a fényerő le (mint a távirányítón). Hosszabb = nagyobb fényerő-lépés. Csak dimmelhető fényeknél."
           }
         }
       },

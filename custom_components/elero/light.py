@@ -11,11 +11,16 @@ Commands (as on the remote):
 - turn off: STOP
 - effects of dimmable lights: dim up (UP), dim down (DOWN), minimum
   brightness (ventilation command), maximum brightness (intermediate command)
+
+A dimmer changes its brightness only while UP or DOWN is held (a short press
+only switches it on), so dim up and dim down hold the button for the
+configured hold time before "button released" (issue #87, hf31).
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.light import (
@@ -35,8 +40,10 @@ from .const import (
     ATTR_CHANNELS,
     ATTR_ELERO_STATE,
     CONF_CHANNEL,
+    CONF_DIM_HOLD_TIME,
     CONF_DIMMABLE,
     CONF_SUBENTRY_ID,
+    DEFAULT_DIM_HOLD_TIME,
     DOMAIN,
     entry_lights,
     light_model,
@@ -69,6 +76,9 @@ EFFECT_DIM_UP = "dim_up"
 EFFECT_DIM_DOWN = "dim_down"
 EFFECT_MIN_BRIGHTNESS = "min_brightness"
 EFFECT_MAX_BRIGHTNESS = "max_brightness"
+
+# Effects that hold UP or DOWN for the hold time of the light.
+DIM_EFFECTS = frozenset({EFFECT_DIM_UP, EFFECT_DIM_DOWN})
 
 # Effect -> command. UP and DOWN are followed by "button released".
 EFFECT_PAYLOADS: dict[str, int] = {
@@ -104,6 +114,7 @@ async def async_setup_entry(
             name=options[CONF_NAME],
             channel=options[CONF_CHANNEL],
             dimmable=options.get(CONF_DIMMABLE, False),
+            dim_hold_time=options.get(CONF_DIM_HOLD_TIME, DEFAULT_DIM_HOLD_TIME),
         )
         # Each light belongs to its subentry (see the cover platform).
         async_add_entities([light], config_subentry_id=options[CONF_SUBENTRY_ID])
@@ -123,12 +134,14 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
         name: str,
         channel: int,
         dimmable: bool,
+        dim_hold_time: float = DEFAULT_DIM_HOLD_TIME,
     ) -> None:
         """Initialize the light."""
         super().__init__(coordinator)
         transmitter = coordinator.transmitter
         self._transmitter = transmitter
         self.channel = channel
+        self._dim_hold_time = dim_hold_time
         self._attr_unique_id = light_unique_id(transmitter.serial_number, channel)
         self._attr_name = None
         self._attr_device_info = DeviceInfo(
@@ -184,24 +197,33 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Switch the light on, or run a dimming effect."""
         payload = PAYLOAD_UP
+        hold = 0.0
         effect = kwargs.get(ATTR_EFFECT)
         if effect is not None and self.effect_list:
             payload = EFFECT_PAYLOADS.get(effect, PAYLOAD_UP)
-        await self._async_send(payload, is_on=True)
+            if effect in DIM_EFFECTS:
+                hold = self._dim_hold_time
+        await self._async_send(payload, is_on=True, hold=hold)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Switch the light off."""
         await self._async_send(PAYLOAD_STOP, is_on=False)
 
-    async def _async_send(self, payload: int, is_on: bool) -> None:
+    async def _async_send(self, payload: int, is_on: bool, hold: float = 0.0) -> None:
         """Set the optimistic state, send the command, write the state.
 
         The answer of the receiver arrives before the command returns and
-        replaces the optimistic state.
+        replaces the optimistic state. While a button is held, the status
+        queries wait (like before a timed STOP of a cover), so no other
+        telegram goes between the press and the release.
         """
         self._attr_is_on = is_on
+        if hold:
+            self.coordinator.async_set_stop_deadline(
+                self.channel, self.hass.loop.time() + hold
+            )
         try:
-            await self.hass.async_add_executor_job(self._send, payload)
+            await self.hass.async_add_executor_job(self._send, payload, hold)
         except EleroError as err:
             self.coordinator.async_process_responses()
             self.coordinator.async_set_unreachable(self.channel, err)
@@ -216,10 +238,18 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
         else:
             self.coordinator.async_process_responses()
         finally:
+            if hold:
+                self.coordinator.async_set_stop_deadline(self.channel, None)
             self.async_write_ha_state()
 
-    def _send(self, payload: int) -> None:
-        """Send a command; UP and DOWN as a short button press."""
+    def _send(self, payload: int, hold: float = 0.0) -> None:
+        """Send a command; UP and DOWN as a button press held for hold seconds.
+
+        Without hold it is a short press. Runs in the executor, so waiting
+        here does not block Home Assistant.
+        """
         self._transmitter.send([self.channel], payload)
         if payload in PRESSED_PAYLOADS:
+            if hold:
+                time.sleep(hold)
             self._transmitter.button_released(self.channel)

@@ -176,20 +176,24 @@
           "data": {
             "name": "Name",
             "channel": "Channel",
-            "dimmable": "Dimmable"
+            "dimmable": "Dimmable",
+            "dim_hold_time": "Dim hold time"
           },
           "data_description": {
-            "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness."
+            "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness.",
+            "dim_hold_time": "How long Dim up and Dim down hold the button (like holding it on the remote). Longer = bigger brightness step. Only for dimmable lights."
           }
         },
         "reconfigure": {
           "title": "Change light (channel {channel})",
           "data": {
             "name": "Name",
-            "dimmable": "Dimmable"
+            "dimmable": "Dimmable",
+            "dim_hold_time": "Dim hold time"
           },
           "data_description": {
-            "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness."
+            "dimmable": "Adds the effects dim up, dim down, minimum brightness and maximum brightness.",
+            "dim_hold_time": "How long Dim up and Dim down hold the button (like holding it on the remote). Longer = bigger brightness step. Only for dimmable lights."
           }
         }
       },

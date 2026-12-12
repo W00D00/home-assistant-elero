@@ -23,6 +23,7 @@ from custom_components.elero.const import (
     CONF_CHANNELS,
     CONF_CONNECTION,
     CONF_DEVICE_PATH,
+    CONF_DIM_HOLD_TIME,
     CONF_DIMMABLE,
     CONF_GROUP_ID,
     CONF_INTERMEDIATE_POSITION,
@@ -693,7 +694,12 @@ async def test_add_light(
     light = _subentries(config_entry, "light")[0]
     assert light.title == "Terrace"
     assert light.unique_id == "channel_6"
-    assert dict(light.data) == {CONF_CHANNEL: 6, CONF_DIMMABLE: True}
+    # The hold time of Dim up / Dim down defaults to 1 s.
+    assert dict(light.data) == {
+        CONF_CHANNEL: 6,
+        CONF_DIMMABLE: True,
+        CONF_DIM_HOLD_TIME: 1.0,
+    }
     assert len(_subentries(config_entry, "cover")) == 2
     assert hass.states.get("light.terrace") is not None
 
@@ -713,13 +719,24 @@ async def test_reconfigure_and_remove_light(
     result = await _reconfigure(hass, entry, "light", "Terrace")
     assert result["step_id"] == "reconfigure"
     assert result["description_placeholders"] == {CONF_CHANNEL: "5"}
-    result = await _configure(hass, result, {CONF_NAME: "Garden", CONF_DIMMABLE: True})
+    # A light stored before 4.20 is offered the default hold time.
+    assert result["data_schema"]({CONF_NAME: "Garden", CONF_DIMMABLE: True}) == {
+        CONF_NAME: "Garden",
+        CONF_DIMMABLE: True,
+        CONF_DIM_HOLD_TIME: 1.0,
+    }
+    result = await _configure(
+        hass,
+        result,
+        {CONF_NAME: "Garden", CONF_DIMMABLE: True, CONF_DIM_HOLD_TIME: 2},
+    )
     assert result["reason"] == "reconfigure_successful"
     light = next(
         sub for sub in _subentries(entry, "light") if sub.data[CONF_CHANNEL] == 5
     )
     assert light.title == "Garden"
     assert light.data[CONF_DIMMABLE] is True
+    assert light.data[CONF_DIM_HOLD_TIME] == 2.0
     # The entity ID stays, the name changes.
     assert hass.states.get("light.terrace").attributes["friendly_name"] == "Garden"
 
