@@ -924,6 +924,9 @@ released*. Each call is one brightness step:
   useful hold time;
 - call the effect several times (e.g. in a script) for a bigger change.
 
+With a Weinor BiRec LED dimmer and the default 1 s, about 5 steps go from
+minimum to maximum brightness (tested by hf31 in #87).
+
 Example: one step brighter from a dashboard button or an automation:
 
 ```yaml
