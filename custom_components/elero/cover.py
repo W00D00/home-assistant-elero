@@ -1100,7 +1100,19 @@ class EleroCover(CoordinatorEntity[EleroCoordinator], _EleroCommands, RestoreEnt
         current = travel.position(self._now())
         if current is None or not travel.is_traveling:
             return
-        delay = travel.travel_time(current, target)
+        if (target - current) * travel.direction <= 0:
+            # Already there or beyond while the command was sent (e.g. the
+            # stick answered only a retry): stop now, not after the time to
+            # come back from the other side.
+            _LOGGER.debug(
+                "%s: set position %s already passed (estimate %.1f), stop now",
+                self.entity_id,
+                target,
+                current,
+            )
+            delay = 0.0
+        else:
+            delay = travel.travel_time(current, target)
         self._timed_stop_due = self._now() + delay
         self._timed_stop_target = target
         _LOGGER.debug(

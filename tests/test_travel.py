@@ -592,3 +592,48 @@ async def test_estimate_from_first_unanswered_attempt(
     assert written[-1][0] == PAYLOAD_STOP
     assert written[-1][1] - start == pytest.approx(8.0, abs=0.15)
     assert _near(hass, 60)
+
+
+async def test_stop_now_when_target_passed_during_send(
+    hass: HomeAssistant,
+    stick: FakeStick,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A short move whose target is passed before DOWN returns (#90).
+
+    The first answer is lost: after the 2 s timeout and the retry the
+    estimate is already below the target, so STOP goes out at once instead
+    of after the time from the other side.
+    """
+    fake_time = SimpleNamespace(monotonic=lambda: clock.now)
+    monkeypatch.setattr(transmitter_module, "time", fake_time)
+    monkeypatch.setattr(cover_module, "time", fake_time)
+    written: list[tuple[int, float]] = []
+    respond = stick.respond
+    lost = {"down": True}
+
+    def lossy_respond(data: bytes) -> bytes:
+        response = respond(data)
+        if data[2] == COMMAND_SEND:
+            written.append((data[5], clock.now))
+            if data[5] == PAYLOAD_DOWN and lost["down"]:
+                lost["down"] = False
+                clock.now += 2.0
+                return b""
+            clock.now += 0.1
+        return response
+
+    monkeypatch.setattr(stick, "respond", lossy_respond)
+    await _setup(hass, _entry(up=20, down=20))
+    # 100 -> 95 takes 1 s; the DOWN returns after 2.1 s.
+    start = clock.now
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 95})
+    await _wait(hass, clock, 0.2)
+    assert [payload for payload, _ in written] == [
+        PAYLOAD_DOWN,
+        PAYLOAD_DOWN,
+        PAYLOAD_STOP,
+    ]
+    assert written[-1][1] - start < 2.4
+    assert _near(hass, 89)
