@@ -193,6 +193,16 @@ def list_serial_ports() -> list[DiscoveredStick]:
     return sticks + others
 
 
+def _since_first(first: float | None, now: float | None = None) -> str:
+    """Return ", written X s after the first attempt" for retries (debug log)."""
+    if first is None:
+        return ""
+    elapsed = (time.monotonic() if now is None else now) - first
+    if elapsed <= 0:
+        return ""
+    return f", written {elapsed:.2f} s after the first attempt"
+
+
 class PriorityLock:
     """A lock that is handed over by priority instead of arrival order.
 
@@ -570,6 +580,8 @@ class EleroTransmitter:
         Returns the monotonic time the answered attempt was written.
         """
         written_at: float | None = None
+        # The first attempt that was written (debug log of retries).
+        first_written_at: float | None = None
         for attempt in range(1, ATTEMPTS + 1):
             # Timing for the debug log: waiting for the line, then the answer.
             asked_at = time.monotonic()
@@ -591,6 +603,8 @@ class EleroTransmitter:
                         # Drop stale bytes, e.g. further answers of a group command.
                         self._serial.reset_input_buffer()
                         written_at = time.monotonic()
+                        if first_written_at is None:
+                            first_written_at = written_at
                         self._serial.write(bytes_data)
                         ser_resp = self._serial.read(resp_length)
                         answer_time = time.monotonic() - written_at
@@ -601,15 +615,32 @@ class EleroTransmitter:
             except (serial.SerialException, OSError) as exc:
                 _LOGGER.debug(
                     "Problem communicating with transmitter '%s' command '%s' "
-                    "ch(s) %s attempt %s: %s",
+                    "ch(s) %s attempt %s%s: %s",
                     self._serial_number,
                     command_text,
                     channels,
                     attempt,
+                    _since_first(first_written_at, written_at),
                     exc,
                 )
                 continue
 
+            if not ser_resp and require_response:
+                _LOGGER.debug(
+                    "No answer from transmitter '%s' to '%s' ch(s) %s, attempt %s, "
+                    "written %.2f s after the first attempt, waited %.2f s for "
+                    "the line, gave up after %.2f s",
+                    self._serial_number,
+                    command_text,
+                    channels,
+                    attempt,
+                    written_at - first_written_at
+                    if written_at is not None and first_written_at is not None
+                    else 0.0,
+                    line_wait,
+                    answer_time,
+                )
+                continue
             if not ser_resp:
                 if not require_response:
                     _LOGGER.debug(
@@ -627,7 +658,7 @@ class EleroTransmitter:
             _LOGGER.debug(
                 "Sent '%s' to transmitter '%s' ch(s) %s, serial command %s, "
                 "response %s, status '%s' from ch(s) %s, attempt %s, "
-                "waited %.2f s for the line, answer after %.2f s",
+                "waited %.2f s for the line, answer after %.2f s%s",
                 command_text,
                 self._serial_number,
                 channels,
@@ -638,6 +669,7 @@ class EleroTransmitter:
                 attempt,
                 line_wait,
                 answer_time,
+                _since_first(first_written_at, written_at),
             )
             if command_text == COMMAND_CHECK_TEXT:
                 # Channel 16 is not usable on the stick.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pytest
@@ -227,3 +228,26 @@ def test_discover_sticks(ports: list[FakePort]) -> None:
         "/dev/ttyACM0",
     ]
     assert all_ports[2].path == "/dev/ttyACM0"
+
+
+def test_unanswered_attempt_is_logged(
+    stick: FakeStick, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Every attempt shows in the debug log, also one without an answer (#90)."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.elero")
+    transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
+    transmitter.connect()
+    respond = stick.respond
+    answers = iter([b""])
+
+    def lose_first_answer(data: bytes) -> bytes:
+        response = respond(data)
+        return next(answers, response)
+
+    stick.respond = lose_first_answer  # type: ignore[method-assign]
+    transmitter.send([1], PAYLOAD_DOWN)
+
+    assert "No answer from transmitter" in caplog.text
+    assert "'Down' ch(s) (1,), attempt 1" in caplog.text
+    assert "attempt 2, waited" in caplog.text
+    assert "s after the first attempt" in caplog.text
