@@ -517,7 +517,16 @@ answer after 0.74 s`), *Set position* logs the planned move
 logs how late its timer fired and how late it was written, with the estimate
 at that moment (`timed stop written 0.01 s after it was due ..., estimate 40.0,
 target 40.0`). If a cover still stops in the wrong place while these values
-are small, adjust *Position at half travel time down*. These improvements came from
+are small, adjust *Position at half travel time down*.
+
+**Lost answers.** If the stick gets no answer to a command within 2 seconds, it
+is sent again (up to three times). The receiver usually did act on the first
+telegram (only its answer was lost), and a repeated UP or DOWN does not stop a
+moving motor, so the estimate and the timed STOP count from the first attempt.
+If the target was already passed by the time the command returns (a short
+move), the STOP goes out at once. The debug log shows every attempt, also one
+without an answer (`No answer from transmitter ... attempt 1, ... gave up after
+2.00 s`, and `written 2.01 s after the first attempt` on the retry). These improvements came from
 the measurements of [@Ric3200](https://github.com/Ric3200) in
 [#90](https://github.com/W00D00/home-assistant-elero/issues/90).
 
@@ -1326,7 +1335,8 @@ Thanks to everyone who has contributed to this integration:
 - [Ric3200](https://github.com/Ric3200): measured and analysed the overshoot of
   the time based *Set position*, which led to the timing fixes, the timing
   debug log and the midpoint per direction
-  ([#90](https://github.com/W00D00/home-assistant-elero/issues/90), version 4.19.0)
+  ([#90](https://github.com/W00D00/home-assistant-elero/issues/90), version 4.19.0),
+  and found the overshoot after a lost answer (version 4.20.1)
 - [soylentgreen17](https://github.com/soylentgreen17): reported and solved
   covers that stayed unavailable because of an old pairing in the stick, which
   led to the FAQ answer about it
