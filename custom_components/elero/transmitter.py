@@ -656,7 +656,7 @@ class EleroTransmitter:
                         channels,
                         bytes_data.hex(),
                     )
-                    return written_at
+                    return first_written_at
                 continue
 
             resp = self._parse_response(ser_resp, channels)
