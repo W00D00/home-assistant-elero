@@ -465,8 +465,10 @@ class EleroTransmitter:
         confirmation is not an error; the states come from the next poll.
 
         Returns the monotonic time (time.monotonic) when the telegram was
-        written to the stick, None if it was not written. The receivers act
-        on it right away, while the answer of the stick comes later.
+        first written to the stick, None if it was not written. The receivers
+        act on it right away, while the answer of the stick comes later; if
+        an attempt got no answer, the first one is taken (see
+        _send_with_retries).
         """
         channels = tuple(sorted(set(channels)))
         upper, lower = channels_to_bytes(channels)
@@ -543,8 +545,8 @@ class EleroTransmitter:
         The serial line is taken with the given priority for each attempt
         separately, so a more urgent command can go between two attempts.
         on_start is called once the line is taken for the first time.
-        Returns the monotonic time the answered (or, without
-        require_response, the last) attempt was written to the stick.
+        Returns the monotonic time the first attempt was written to the
+        stick.
         """
         int_list = [*int_list, calculate_checksum(*int_list)]
         bytes_data = bytes(int_list)
@@ -577,10 +579,13 @@ class EleroTransmitter:
     ) -> float | None:
         """Run the attempts of _process_command.
 
-        Returns the monotonic time the answered attempt was written.
+        Returns the monotonic time the first attempt was written. A receiver
+        may act on a telegram whose answer the stick did not get (the
+        answer comes from the receiver), so an unanswered attempt most likely
+        moved or stopped the cover already, and the retry only repeats it.
         """
         written_at: float | None = None
-        # The first attempt that was written (debug log of retries).
+        # The first attempt that was written to the stick.
         first_written_at: float | None = None
         for attempt in range(1, ATTEMPTS + 1):
             # Timing for the debug log: waiting for the line, then the answer.
@@ -603,9 +608,9 @@ class EleroTransmitter:
                         # Drop stale bytes, e.g. further answers of a group command.
                         self._serial.reset_input_buffer()
                         written_at = time.monotonic()
+                        self._serial.write(bytes_data)
                         if first_written_at is None:
                             first_written_at = written_at
-                        self._serial.write(bytes_data)
                         ser_resp = self._serial.read(resp_length)
                         answer_time = time.monotonic() - written_at
                     except (serial.SerialException, OSError):
@@ -683,7 +688,7 @@ class EleroTransmitter:
                 )
             else:
                 self._dispatch_response(resp)
-            return written_at
+            return first_written_at
 
         raise EleroError(
             f"No response from transmitter '{self._serial_number}' to "
