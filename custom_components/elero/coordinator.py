@@ -108,6 +108,8 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
         # Loop times of the timed STOPs ahead, by channel, with the token of
         # the one who set it (see async_set_stop_deadline).
         self._stop_deadlines: dict[int, tuple[float, object]] = {}
+        # Polls that wait for a timed STOP, by channel.
+        self._delayed_polls: dict[int, CALLBACK_TYPE] = {}
         for channel in self.channels:
             transmitter.register_channel(
                 channel, partial(self._response_from_executor, channel)
@@ -310,16 +312,20 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
 
     @callback
     def _async_schedule_poll(self, channel: int, delay: float) -> None:
-        """Poll a channel after a timed STOP that is due soon."""
-        if not self._stopped:
-            self.config_entry.async_on_unload(
-                async_call_later(
-                    self.hass, delay, partial(self._async_delayed_poll, channel)
-                )
-            )
+        """Poll a channel after a timed STOP that is due soon.
+
+        One delayed poll per channel: further requests (fast polls, end
+        polls, update_entity) are covered by the one that is waiting.
+        """
+        if self._stopped or channel in self._delayed_polls:
+            return
+        self._delayed_polls[channel] = async_call_later(
+            self.hass, delay, partial(self._async_delayed_poll, channel)
+        )
 
     @callback
     def _async_delayed_poll(self, channel: int, _now: datetime) -> None:
+        self._delayed_polls.pop(channel, None)
         if self._stopped:
             return
         self.config_entry.async_create_background_task(
@@ -379,6 +385,9 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
             if fast_poll.cancel is not None:
                 fast_poll.cancel()
                 fast_poll.cancel = None
+        for cancel in self._delayed_polls.values():
+            cancel()
+        self._delayed_polls.clear()
         for channel in self.channels:
             self.transmitter.unregister_channel(channel)
         await super().async_shutdown()

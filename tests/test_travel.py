@@ -732,3 +732,21 @@ async def test_guard_lasts_until_stop_is_sent(
     stick.commands.clear()
     await coordinator.async_refresh()
     assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+
+
+async def test_deferred_polls_are_combined(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """Several polls held back by a timed STOP become one query after it."""
+    await _setup(hass, _entry())
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    token = coordinator.async_set_stop_deadline(1, clock.now + 1.0)
+    stick.commands.clear()
+    for _ in range(3):
+        await coordinator.async_poll_channel(1)
+    assert not stick.commands
+    await _wait(hass, clock, 1.0)
+    coordinator.async_set_stop_deadline(1, None, token)
+    await _wait(hass, clock, 1.0)
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+    assert hass.states.get(COVER).state != "unavailable"
