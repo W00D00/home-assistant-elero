@@ -449,7 +449,11 @@ With the travel times of a cover set (*Change cover* → *Travel time up* /
   serial line until the receiver answers (up to 2 seconds), and a STOP cannot
   interrupt it. So in the 2.5 seconds before a timed STOP, no query is started
   on that stick: the 60 second poll cycle skips it (the next cycle asks again),
-  and fast polls run right after the STOP.
+  and fast polls run right after the STOP. This is checked again before every
+  attempt of a query, so a query that started earlier and got no answer is not
+  retried in that time either (the log shows `Deferred 'Info' ... a timed stop
+  is due`). The guard lasts until the STOP is sent, also when it is late, and
+  the polls held back are combined into one query right after it.
 - **A late "moving" after STOP is ignored.** A receiver may still report moving
   in the first poll after a STOP. Within 3 seconds after the STOP this does not
   restart the estimate; a later movement is handled as usual.
@@ -1336,7 +1340,8 @@ Thanks to everyone who has contributed to this integration:
   the time based *Set position*, which led to the timing fixes, the timing
   debug log and the midpoint per direction
   ([#90](https://github.com/W00D00/home-assistant-elero/issues/90), version 4.19.0),
-  and found the overshoot after a lost answer (version 4.20.1)
+  found the overshoot after a lost answer (version 4.20.1) and the late STOP
+  after a retried status query (version 4.20.2)
 - [soylentgreen17](https://github.com/soylentgreen17): reported and solved
   covers that stayed unavailable because of an old pairing in the stick, which
   led to the FAQ answer about it

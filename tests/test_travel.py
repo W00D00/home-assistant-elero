@@ -637,3 +637,116 @@ async def test_stop_now_when_target_passed_during_send(
     ]
     assert written[-1][1] - start < 2.4
     assert _near(hass, 89)
+
+
+async def test_query_retry_waits_for_timed_stop(
+    hass: HomeAssistant,
+    stick: FakeStick,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A status query retry does not start right before a timed STOP (#90).
+
+    The query starts before the guard, but its answer is lost: the retry
+    would hold the serial line for another 2 s when the STOP is due.
+    """
+    caplog.set_level(logging.DEBUG, logger="custom_components.elero")
+    fake_time = SimpleNamespace(monotonic=lambda: clock.now)
+    monkeypatch.setattr(transmitter_module, "time", fake_time)
+    monkeypatch.setattr(cover_module, "time", fake_time)
+    written: list[tuple[int, int | None, float]] = []
+    respond = stick.respond
+    lose = {"info": 0}
+
+    def lossy_respond(data: bytes) -> bytes:
+        response = respond(data)
+        written.append(
+            (data[2], data[5] if data[2] == COMMAND_SEND else None, clock.now)
+        )
+        if data[2] == COMMAND_INFO and lose["info"] > 0:
+            lose["info"] -= 1
+            clock.now += 2.0  # the serial timeout
+            return b""
+        clock.now += 0.1
+        return response
+
+    monkeypatch.setattr(stick, "respond", lossy_respond)
+    await _setup(hass, _entry(up=20, down=20))
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+
+    start = clock.now
+    await _call(hass, SERVICE_SET_COVER_POSITION, **{ATTR_POSITION: 60})
+    # Down 20 s: the STOP is due 8 s after the DOWN write.
+    await _wait(hass, clock, 4.7)
+    written.clear()
+    # 3.2 s before the STOP: the query may start, but no answer comes.
+    lose["info"] = 2
+    hass.async_create_task(coordinator.async_poll_channel(1))
+    await _wait(hass, clock, 3.5)
+    sent = [(kind, payload) for kind, payload, _ in written]
+    assert sent[:2] == [(COMMAND_INFO, None), (COMMAND_SEND, PAYLOAD_STOP)]
+    assert written[1][2] - start == pytest.approx(8.0, abs=0.15)
+    assert _near(hass, 60)
+    assert "Deferred 'Info'" in caplog.text
+    # The receiver is asked again after the STOP and stays available.
+    await _wait(hass, clock, 1.0)
+    assert (COMMAND_INFO, None) in [(kind, payload) for kind, payload, _ in written[2:]]
+    assert hass.states.get(COVER).state != "unavailable"
+
+
+async def test_guard_lasts_until_stop_is_sent(
+    hass: HomeAssistant,
+    stick: FakeStick,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An overdue STOP still holds the queries back until it is sent (#90).
+
+    An old STOP that ends late does not forget a newer deadline.
+    """
+    monkeypatch.setattr(
+        transmitter_module, "time", SimpleNamespace(monotonic=lambda: clock.now)
+    )
+    await _setup(hass, _entry())
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    transmitter = coordinator.transmitter
+    old = coordinator.async_set_stop_deadline(1, clock.now + 1.0)
+    clock.now += 3.0  # 2 s overdue, the line was busy
+    stick.commands.clear()
+    await coordinator.async_refresh()
+    assert not stick.commands
+    assert transmitter.stop_guard() is not None
+    # A new set position, then the old STOP ends: the new deadline stays.
+    new = coordinator.async_set_stop_deadline(1, clock.now + 1.0)
+    coordinator.async_set_stop_deadline(1, None, old)
+    await coordinator.async_refresh()
+    assert not stick.commands
+    coordinator.async_set_stop_deadline(1, None, new)
+    assert transmitter.stop_guard() is None
+    await coordinator.async_refresh()
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+    # A STOP that never ends does not stop the queries for good.
+    coordinator.async_set_stop_deadline(1, clock.now)
+    clock.now += 16.0
+    stick.commands.clear()
+    await coordinator.async_refresh()
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+
+
+async def test_deferred_polls_are_combined(
+    hass: HomeAssistant, stick: FakeStick, clock: Clock
+) -> None:
+    """Several polls held back by a timed STOP become one query after it."""
+    await _setup(hass, _entry())
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    token = coordinator.async_set_stop_deadline(1, clock.now + 1.0)
+    stick.commands.clear()
+    for _ in range(3):
+        await coordinator.async_poll_channel(1)
+    assert not stick.commands
+    await _wait(hass, clock, 1.0)
+    coordinator.async_set_stop_deadline(1, None, token)
+    await _wait(hass, clock, 1.0)
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+    assert hass.states.get(COVER).state != "unavailable"
