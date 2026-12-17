@@ -127,9 +127,24 @@ PRIORITY_STOP = 30
 PRIORITY_COMMAND = 20
 PRIORITY_INFO = 0
 
+# A status query holds the serial line until the receiver answers (up to the
+# 2 s serial timeout), and a STOP cannot interrupt it. No status query is
+# written this many seconds before a timed STOP (set position of a cover, end
+# of a dimming hold), so the STOP is written on time. Checked before every
+# attempt, also before the retry of a query that started earlier (issue #90).
+STOP_GUARD = 2.5
+STOP_GUARD_AFTER = 0.2
+
 
 class EleroError(Exception):
     """Raised when the transmitter cannot be reached."""
+
+
+class EleroQueryDeferred(Exception):
+    """A status query was not written because a timed STOP is due soon.
+
+    Not a communication error: the receiver is asked again later.
+    """
 
 
 @dataclass(frozen=True)
@@ -295,6 +310,10 @@ class EleroTransmitter:
         self._learned_channels: set[int] = set()
         self._callbacks: dict[int, ResponseCallback] = {}
         self._closed = False
+        # Monotonic times of the timed STOPs ahead, by channel (set from the
+        # event loop, read by the status queries in the executor).
+        self._stop_lock = threading.Lock()
+        self._stop_deadlines: dict[int, float] = {}
 
     @property
     def serial_number(self) -> str:
@@ -421,6 +440,30 @@ class EleroTransmitter:
             priority=priority,
         )
 
+    def set_stop_deadline(self, channel: int, deadline: float | None) -> None:
+        """Note (or with None, forget) a timed STOP ahead (time.monotonic)."""
+        with self._stop_lock:
+            if deadline is None:
+                self._stop_deadlines.pop(channel, None)
+            else:
+                self._stop_deadlines[channel] = deadline
+
+    def stop_guard(self) -> float | None:
+        """Return the seconds a status query must wait for a STOP, or None.
+
+        Any timed STOP on this stick counts: they all share the serial line.
+        """
+        now = time.monotonic()
+        with self._stop_lock:
+            due = [
+                deadline
+                for deadline in self._stop_deadlines.values()
+                if now - STOP_GUARD_AFTER <= deadline <= now + STOP_GUARD
+            ]
+        if not due:
+            return None
+        return max(due) + STOP_GUARD_AFTER - now
+
     def info(self, channel: int) -> None:
         """Request the state of a single channel ("Easy Info").
 
@@ -447,6 +490,7 @@ class EleroTransmitter:
             RESPONSE_LENGTH_INFO,
             priority=PRIORITY_INFO,
             on_start=lambda: self._info_started(channel),
+            deferrable=True,
         )
 
     def _info_started(self, channel: int) -> None:
@@ -535,6 +579,7 @@ class EleroTransmitter:
         require_response: bool = True,
         priority: int = PRIORITY_COMMAND,
         on_start: Callable[[], None] | None = None,
+        deferrable: bool = False,
     ) -> float | None:
         """Send a command and dispatch the response, with retries.
 
@@ -546,7 +591,9 @@ class EleroTransmitter:
         separately, so a more urgent command can go between two attempts.
         on_start is called once the line is taken for the first time.
         Returns the monotonic time the first attempt was written to the
-        stick.
+        stick. A deferrable command (status query) is not written while a
+        timed STOP is due soon, see stop_guard: EleroQueryDeferred is raised
+        instead.
         """
         int_list = [*int_list, calculate_checksum(*int_list)]
         bytes_data = bytes(int_list)
@@ -560,6 +607,7 @@ class EleroTransmitter:
                 require_response=require_response,
                 priority=priority,
                 on_start=on_start,
+                deferrable=deferrable,
             )
         finally:
             if on_start is not None:
@@ -576,6 +624,7 @@ class EleroTransmitter:
         require_response: bool,
         priority: int,
         on_start: Callable[[], None] | None,
+        deferrable: bool,
     ) -> float | None:
         """Run the attempts of _process_command.
 
@@ -600,6 +649,19 @@ class EleroTransmitter:
                         raise EleroError(
                             f"The transmitter '{self._serial_number}' is closed"
                         )
+                    if deferrable and (wait := self.stop_guard()) is not None:
+                        # Checked with the line taken, right before writing:
+                        # a STOP that is queued now gets the line next.
+                        _LOGGER.debug(
+                            "Deferred '%s' to transmitter '%s' ch(s) %s, "
+                            "attempt %s: a timed stop is due, %.1f s to wait",
+                            command_text,
+                            self._serial_number,
+                            channels,
+                            attempt,
+                            wait,
+                        )
+                        raise EleroQueryDeferred(wait)
                     try:
                         if self._serial is None:
                             raise serial.SerialException("Serial port is not open")

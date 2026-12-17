@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from custom_components.elero.transmitter import (
     PAYLOAD_DOWN,
     PAYLOAD_UP,
     EleroError,
+    EleroQueryDeferred,
     EleroRemoteTransmitter,
     EleroTransmitter,
     bytes_to_channels,
@@ -251,3 +253,25 @@ def test_unanswered_attempt_is_logged(
     assert "'Down' ch(s) (1,), attempt 1" in caplog.text
     assert "attempt 2, waited" in caplog.text
     assert "s after the first attempt" in caplog.text
+
+
+def test_status_query_deferred_for_timed_stop(stick: FakeStick) -> None:
+    """No status query is written shortly before a timed STOP (#90).
+
+    Commands are not held back, and the query goes out once it is forgotten.
+    """
+    transmitter = EleroTransmitter(DEVICE_PATH, SERIAL_NUMBER)
+    transmitter.connect()
+    stick.commands.clear()
+    transmitter.set_stop_deadline(4, time.monotonic() + 1.0)
+    with pytest.raises(EleroQueryDeferred):
+        transmitter.info(1)
+    assert not stick.commands
+    transmitter.send([1], PAYLOAD_DOWN)
+    assert len(stick.commands) == 1
+    # A STOP further away does not hold the query back.
+    transmitter.set_stop_deadline(4, time.monotonic() + 10.0)
+    transmitter.info(1)
+    transmitter.set_stop_deadline(4, None)
+    transmitter.info(1)
+    assert len(stick.commands) == 3
