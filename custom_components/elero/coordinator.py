@@ -22,7 +22,6 @@ from datetime import datetime, timedelta
 from functools import partial
 import logging
 import threading
-import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -35,11 +34,10 @@ from .transmitter import (
     INFO_MOVING_UP,
     INFO_START_TO_MOVE_DOWN,
     INFO_START_TO_MOVE_UP,
-    STOP_GUARD,
-    STOP_GUARD_AFTER,
     EleroError,
     EleroQueryDeferred,
     EleroTransmitter,
+    stop_guard_delay,
 )
 
 if TYPE_CHECKING:
@@ -107,8 +105,9 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
         self._responses: deque[tuple[int, str]] = deque()
         self._responses_lock = threading.Lock()
         self._stopped = False
-        # Loop times of the timed STOPs ahead, by channel.
-        self._stop_deadlines: dict[int, float] = {}
+        # Loop times of the timed STOPs ahead, by channel, with the token of
+        # the one who set it (see async_set_stop_deadline).
+        self._stop_deadlines: dict[int, tuple[float, object]] = {}
         for channel in self.channels:
             transmitter.register_channel(
                 channel, partial(self._response_from_executor, channel)
@@ -239,34 +238,40 @@ class EleroCoordinator(DataUpdateCoordinator[dict[int, ChannelState]]):
         return self.data
 
     @callback
-    def async_set_stop_deadline(self, channel: int, deadline: float | None) -> None:
-        """Note (or with None, forget) a timed STOP ahead (loop time).
+    def async_set_stop_deadline(
+        self, channel: int, deadline: float | None, token: object = None
+    ) -> object:
+        """Note a timed STOP ahead (loop time), or with None forget it.
 
         No status query starts shortly before it (see STOP_GUARD): a single
         query is done after the STOP, a query of the 60 second cycle is
         skipped. The transmitter checks it again before every attempt of a
         query that already runs, e.g. a retry after an unanswered attempt.
+        The guard lasts until the deadline is forgotten, i.e. until the STOP
+        is sent, also when it is late.
+
+        Returns a token. Forgetting with a token leaves a newer deadline of
+        the channel alone (an old STOP that ends after a new one was set).
         """
         if deadline is None:
-            self._stop_deadlines.pop(channel, None)
-            self.transmitter.set_stop_deadline(channel, None)
-        else:
-            self._stop_deadlines[channel] = deadline
-            self.transmitter.set_stop_deadline(
-                channel, deadline - self.hass.loop.time() + time.monotonic()
-            )
+            current = self._stop_deadlines.get(channel)
+            if current is not None and (token is None or current[1] is token):
+                del self._stop_deadlines[channel]
+                self.transmitter.set_stop_deadline(channel, None)
+            return token
+        token = object()
+        self._stop_deadlines[channel] = (deadline, token)
+        self.transmitter.set_stop_deadline(channel, deadline - self.hass.loop.time())
+        return token
 
     def _stop_guard(self, channel: int) -> float | None:
         """Return the seconds a query must wait for a timed STOP, or None."""
-        now = self.hass.loop.time()
-        due = [
-            deadline
-            for deadline in self._stop_deadlines.values()
-            if now - STOP_GUARD_AFTER <= deadline <= now + STOP_GUARD
-        ]
-        if not due:
+        delay = stop_guard_delay(
+            (deadline for deadline, _ in self._stop_deadlines.values()),
+            self.hass.loop.time(),
+        )
+        if delay is None:
             return None
-        delay = max(due) + STOP_GUARD_AFTER - now
         _LOGGER.debug(
             "Transmitter '%s': status query of ch %s waits %.1f s for a timed stop",
             self.transmitter.serial_number,

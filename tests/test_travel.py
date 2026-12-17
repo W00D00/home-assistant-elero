@@ -693,3 +693,42 @@ async def test_query_retry_waits_for_timed_stop(
     await _wait(hass, clock, 1.0)
     assert (COMMAND_INFO, None) in [(kind, payload) for kind, payload, _ in written[2:]]
     assert hass.states.get(COVER).state != "unavailable"
+
+
+async def test_guard_lasts_until_stop_is_sent(
+    hass: HomeAssistant,
+    stick: FakeStick,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An overdue STOP still holds the queries back until it is sent (#90).
+
+    An old STOP that ends late does not forget a newer deadline.
+    """
+    monkeypatch.setattr(
+        transmitter_module, "time", SimpleNamespace(monotonic=lambda: clock.now)
+    )
+    await _setup(hass, _entry())
+    coordinator = hass.config_entries.async_entries("elero")[0].runtime_data.coordinator
+    transmitter = coordinator.transmitter
+    old = coordinator.async_set_stop_deadline(1, clock.now + 1.0)
+    clock.now += 3.0  # 2 s overdue, the line was busy
+    stick.commands.clear()
+    await coordinator.async_refresh()
+    assert not stick.commands
+    assert transmitter.stop_guard() is not None
+    # A new set position, then the old STOP ends: the new deadline stays.
+    new = coordinator.async_set_stop_deadline(1, clock.now + 1.0)
+    coordinator.async_set_stop_deadline(1, None, old)
+    await coordinator.async_refresh()
+    assert not stick.commands
+    coordinator.async_set_stop_deadline(1, None, new)
+    assert transmitter.stop_guard() is None
+    await coordinator.async_refresh()
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]
+    # A STOP that never ends does not stop the queries for good.
+    coordinator.async_set_stop_deadline(1, clock.now)
+    clock.now += 16.0
+    stick.commands.clear()
+    await coordinator.async_refresh()
+    assert [frame[2] for frame in stick.commands] == [COMMAND_INFO]

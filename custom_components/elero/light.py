@@ -218,8 +218,9 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
         telegram goes between the press and the release.
         """
         self._attr_is_on = is_on
+        token = None
         if hold:
-            self.coordinator.async_set_stop_deadline(
+            token = self.coordinator.async_set_stop_deadline(
                 self.channel, self.hass.loop.time() + hold
             )
         try:
@@ -239,7 +240,7 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
             self.coordinator.async_process_responses()
         finally:
             if hold:
-                self.coordinator.async_set_stop_deadline(self.channel, None)
+                self.coordinator.async_set_stop_deadline(self.channel, None, token)
             self.async_write_ha_state()
 
     def _send(self, payload: int, hold: float = 0.0) -> None:

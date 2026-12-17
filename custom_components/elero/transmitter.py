@@ -133,6 +133,12 @@ PRIORITY_INFO = 0
 # of a dimming hold), so the STOP is written on time. Checked before every
 # attempt, also before the retry of a query that started earlier (issue #90).
 STOP_GUARD = 2.5
+# The guard lasts until the STOP is sent (the deadline is then forgotten),
+# also when the line was busy and the STOP is late. A deadline this many
+# seconds overdue is left out, so a STOP that never ends cannot stop the
+# status queries for good (a STOP takes at most 3 attempts of 2 s).
+STOP_GUARD_STALE = 15.0
+# A deferred query is asked again this long after the STOP was due or sent.
 STOP_GUARD_AFTER = 0.2
 
 
@@ -216,6 +222,22 @@ def _since_first(first: float | None, now: float | None = None) -> str:
     if elapsed <= 0:
         return ""
     return f", written {elapsed:.2f} s after the first attempt"
+
+
+def stop_guard_delay(deadlines: Iterable[float], now: float) -> float | None:
+    """Return how long a status query must wait for timed STOPs, or None.
+
+    A STOP that is due within STOP_GUARD, or overdue but not yet sent,
+    holds the queries back (see STOP_GUARD_STALE).
+    """
+    due = [
+        deadline
+        for deadline in deadlines
+        if now - STOP_GUARD_STALE <= deadline <= now + STOP_GUARD
+    ]
+    if not due:
+        return None
+    return max(max(due) - now, 0.0) + STOP_GUARD_AFTER
 
 
 class PriorityLock:
@@ -440,13 +462,13 @@ class EleroTransmitter:
             priority=priority,
         )
 
-    def set_stop_deadline(self, channel: int, deadline: float | None) -> None:
-        """Note (or with None, forget) a timed STOP ahead (time.monotonic)."""
+    def set_stop_deadline(self, channel: int, due_in: float | None) -> None:
+        """Note a timed STOP due in this many seconds, or with None forget it."""
         with self._stop_lock:
-            if deadline is None:
+            if due_in is None:
                 self._stop_deadlines.pop(channel, None)
             else:
-                self._stop_deadlines[channel] = deadline
+                self._stop_deadlines[channel] = time.monotonic() + due_in
 
     def stop_guard(self) -> float | None:
         """Return the seconds a status query must wait for a STOP, or None.
@@ -455,14 +477,8 @@ class EleroTransmitter:
         """
         now = time.monotonic()
         with self._stop_lock:
-            due = [
-                deadline
-                for deadline in self._stop_deadlines.values()
-                if now - STOP_GUARD_AFTER <= deadline <= now + STOP_GUARD
-            ]
-        if not due:
-            return None
-        return max(due) + STOP_GUARD_AFTER - now
+            deadlines = list(self._stop_deadlines.values())
+        return stop_guard_delay(deadlines, now)
 
     def info(self, channel: int) -> None:
         """Request the state of a single channel ("Easy Info").
