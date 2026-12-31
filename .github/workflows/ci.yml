@@ -14,7 +14,12 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install dependencies
-        run: pip install pytest-homeassistant-custom-component pyserial pytest-cov ruff
+        # Home Assistant pins habluetooth only in its constraints file; without it
+        # pip takes the newest one, which the test fixtures do not work with.
+        run: |
+          pip install pytest-homeassistant-custom-component pyserial pytest-cov ruff
+          constraints=$(python -c "import importlib.util as u; print(u.find_spec('homeassistant').submodule_search_locations[0])")/package_constraints.txt
+          pip install -c "$constraints" habluetooth
       - name: Ruff format
         run: ruff format --check .
       - name: Ruff lint
