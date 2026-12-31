@@ -288,8 +288,8 @@
             "state": {
               "dim_up": "Augmenter la luminosité",
               "dim_down": "Diminuer la luminosité",
-              "min_brightness": "Luminosité minimale",
-              "max_brightness": "Luminosité maximale"
+              "min_brightness": "Luminosité mémorisée (touche MONTÉE)",
+              "max_brightness": "Luminosité mémorisée (touche DESCENTE)"
             }
           }
         }
