@@ -46,8 +46,10 @@ from custom_components.elero.transmitter import (
 
 from .conftest import (
     SERIAL_NUMBER,
+    STATUS_BOTTOM,
     STATUS_SWITCHED_OFF,
     STATUS_SWITCHED_ON,
+    STATUS_TOP,
     FakeStick,
     cover_options,
     elero_entry,
@@ -265,15 +267,79 @@ async def test_polling_updates_state(
     assert hass.states.get(LAMP).state == STATE_ON
 
 
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (STATUS_TOP, STATE_OFF),
+        (STATUS_BOTTOM, STATE_ON),
+        (0x0D, STATE_ON),  # stopped in undefined position
+    ],
+)
+async def test_dimmer_with_cover_states(
+    hass: HomeAssistant,
+    light_entry: MockConfigEntry,
+    stick: FakeStick,
+    status: int,
+    expected: str,
+) -> None:
+    """Dimmers that report cover states are on or off after a start (#98)."""
+    stick.status[6] = status
+    await _setup(hass, light_entry)
+
+    assert hass.states.get(DIMMER).state == expected
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "service", "expected"),
+    [
+        (STATUS_TOP, STATUS_BOTTOM, SERVICE_TURN_ON, STATE_ON),
+        (STATUS_BOTTOM, STATUS_TOP, SERVICE_TURN_OFF, STATE_OFF),
+    ],
+)
+async def test_old_state_in_command_answer(
+    hass: HomeAssistant,
+    light_entry: MockConfigEntry,
+    stick: FakeStick,
+    monkeypatch: pytest.MonkeyPatch,
+    before: int,
+    after: int,
+    service: str,
+    expected: str,
+) -> None:
+    """A command answered with the state from before it does not flip the light."""
+    stick.status[6] = before
+    await _setup(hass, light_entry)
+    assert hass.states.get(DIMMER).state != expected
+
+    monkeypatch.setattr(
+        "tests.conftest.LIGHT_PAYLOAD_RESULT",
+        {PAYLOAD_UP: before, PAYLOAD_STOP: before},
+    )
+    await hass.services.async_call(
+        LIGHT_DOMAIN, service, {ATTR_ENTITY_ID: DIMMER}, blocking=True
+    )
+    assert hass.states.get(DIMMER).state == expected
+
+    # The next status query confirms it, and later changes are taken over.
+    for status, state in (
+        (after, expected),
+        (before, STATE_OFF if expected == STATE_ON else STATE_ON),
+    ):
+        stick.status[6] = status
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert hass.states.get(DIMMER).state == state
+
+
 async def test_non_light_state_keeps_unknown(
     hass: HomeAssistant, light_entry: MockConfigEntry, stick: FakeStick
 ) -> None:
-    stick.status[5] = 0x0D  # stopped in undefined position
+    stick.status[5] = 0x05  # blocking
     await _setup(hass, light_entry)
 
     state = hass.states.get(LAMP)
     assert state.state == STATE_UNKNOWN
-    assert state.attributes[ATTR_ELERO_STATE] == "stopped in undefined position"
+    assert state.attributes[ATTR_ELERO_STATE] == "blocking"
 
 
 async def test_command_failure_raises(

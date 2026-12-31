@@ -917,8 +917,8 @@ The receiver is controlled like with a hand-held remote:
 | Turn off                    | STOP                                             |
 | Effect *Dim up*             | UP, held for the *Dim hold time*, then *button released* |
 | Effect *Dim down*           | DOWN, held for the *Dim hold time*, then *button released* |
-| Effect *Minimum brightness* | the ventilation command (stored minimum)         |
-| Effect *Maximum brightness* | the intermediate command (stored maximum)        |
+| Effect *Stored brightness 1 (ventilation)* (`min_brightness`)  | the ventilation command, see [Stored brightness](#stored-brightness)  |
+| Effect *Stored brightness 2 (intermediate)* (`max_brightness`) | the intermediate command, see [Stored brightness](#stored-brightness) |
 
 The effects are only offered for lights marked *Dimmable*. Elero dimmers do not
 report a brightness in percent, so the light has no brightness slider; it is
@@ -956,15 +956,46 @@ to covers, still go out right away. The default 1 s is a good start. Before vers
 and did nothing on a light that was already on
 ([#87](https://github.com/W00D00/home-assistant-elero/issues/87)).
 
+### Stored brightness
+
+A dimmer can store two brightness levels, like a cover motor stores its
+ventilation and intermediate position. You program them with your hand-held
+remote (see its manual); Home Assistant can only call them up:
+
+| Effect in the user interface         | Value in automations | Calls up                             |
+| ------------------------------------ | -------------------- | ------------------------------------ |
+| *Stored brightness 1 (ventilation)*  | `min_brightness`     | the level stored as ventilation      |
+| *Stored brightness 2 (intermediate)* | `max_brightness`     | the level stored as intermediate     |
+
+They are **not** the darkest and the brightest level: which brightness you get
+depends only on what is stored in the receiver. Before version 4.20.3 they were
+called *Minimum brightness* and *Maximum brightness*, which was misleading
+([#98](https://github.com/W00D00/home-assistant-elero/issues/98)); the values in
+automations kept their old names, so existing automations still work.
+
+### Button released and light state
+
 The *button released* telegram (payload `0x00`) tells the receiver that the
 button was let go, so it sees a short press. It is only sent for lights; covers
 never get it. If the stick does not confirm it, that is not an error and it is
 not repeated.
 
-The state comes from the receiver: *switching device switched on*, the
-intermediate position (maximum brightness) and the ventilation position (minimum
-brightness) mean **on**, *switching device switched off* means **off**. Any other
-answer leaves the state as it was. Lights are polled in the same cycle and with
+The state comes from the receiver. Some receivers report light states, others
+(e.g. a Weinor LED dimmer) the states of a cover:
+
+| Answer of the receiver (`elero_state`) | Light   |
+| -------------------------------------- | ------- |
+| `switching device switched on`         | **on**  |
+| `switching device switched off`        | **off** |
+| `intermediate position stop`           | **on** (stored brightness 2) |
+| `tilt ventilation position stop`       | **on** (stored brightness 1) |
+| `top position stop`                    | **off** |
+| `bottom position stop`                 | **on** (full brightness) |
+| `stopped in undefined position`        | **on** (dimmed) |
+
+Any other answer leaves the state as it was. The last three count only in the
+answer to a status query: in the answer to a command the receiver may still
+report its state from before the command. Lights are polled in the same cycle and with
 the same [polling interval](#4-polling-interval) as the covers, and answer every
 command with their new state.
 
@@ -1346,3 +1377,6 @@ Thanks to everyone who has contributed to this integration:
   covers that stayed unavailable because of an old pairing in the stick, which
   led to the FAQ answer about it
   ([#92](https://github.com/W00D00/home-assistant-elero/issues/92), version 4.19.1)
+- [MatzeAb](https://github.com/MatzeAb): reported which states a Weinor LED
+  dimmer sends and that the two brightness effects had misleading names
+  ([#98](https://github.com/W00D00/home-assistant-elero/issues/98), version 4.20.3)

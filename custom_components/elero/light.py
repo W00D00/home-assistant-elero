@@ -9,8 +9,10 @@ entities and devices, and shares the transmitter and its polling
 Commands (as on the remote):
 - turn on: UP, then "button released" (a short press)
 - turn off: STOP
-- effects of dimmable lights: dim up (UP), dim down (DOWN), minimum
-  brightness (ventilation command), maximum brightness (intermediate command)
+- effects of dimmable lights: dim up (UP), dim down (DOWN) and the two
+  brightness levels stored in the receiver (ventilation and intermediate
+  command). The levels are programmed with the remote; the effect values
+  min_brightness and max_brightness are only historical names (issue #98)
 
 A dimmer changes its brightness only while UP or DOWN is held (a short press
 only switches it on), so dim up and dim down hold the button for the
@@ -52,10 +54,13 @@ from .const import (
 )
 from .coordinator import EleroCoordinator
 from .transmitter import (
+    INFO_BOTTOM_POSITION_STOP,
     INFO_INTERMEDIATE_POSITION_STOP,
+    INFO_STOPPED_IN_UNDEFINED_POSITION,
     INFO_SWITCHING_DEVICE_SWITCHED_OFF,
     INFO_SWITCHING_DEVICE_SWITCHED_ON,
     INFO_TILT_VENTILATION_POS_STOP,
+    INFO_TOP_POSITION_STOP,
     PAYLOAD_DOWN,
     PAYLOAD_INTERMEDIATE_POS,
     PAYLOAD_STOP,
@@ -89,16 +94,34 @@ EFFECT_PAYLOADS: dict[str, int] = {
 }
 PRESSED_PAYLOADS = frozenset({PAYLOAD_UP, PAYLOAD_DOWN})
 
-# Elero state -> light on/off. Other states leave the light state unknown.
+# Elero state -> light on/off. Other states leave the light state unchanged.
 ON_STATES = frozenset(
     {
         INFO_SWITCHING_DEVICE_SWITCHED_ON,
-        # Maximum and minimum brightness of a dimmer.
+        # The two stored brightness levels of a dimmer.
         INFO_INTERMEDIATE_POSITION_STOP,
         INFO_TILT_VENTILATION_POS_STOP,
+        # Dimmers that report cover states (issue #98): full and dimmed.
+        INFO_BOTTOM_POSITION_STOP,
+        INFO_STOPPED_IN_UNDEFINED_POSITION,
     }
 )
-OFF_STATES = frozenset({INFO_SWITCHING_DEVICE_SWITCHED_OFF})
+OFF_STATES = frozenset(
+    {
+        INFO_SWITCHING_DEVICE_SWITCHED_OFF,
+        # Dimmers that report cover states (issue #98).
+        INFO_TOP_POSITION_STOP,
+    }
+)
+# Cover states of a dimmer. The answer to a command may still carry the state
+# from before it, so they set on/off only when no command is under way.
+COVER_STATES = frozenset(
+    {
+        INFO_TOP_POSITION_STOP,
+        INFO_BOTTOM_POSITION_STOP,
+        INFO_STOPPED_IN_UNDEFINED_POSITION,
+    }
+)
 
 
 async def async_setup_entry(
@@ -152,6 +175,8 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
             self._attr_effect_list = list(EFFECT_PAYLOADS)
         self._attr_is_on = None
         self._attr_extra_state_attributes = {ATTR_CHANNELS: [channel]}
+        # Commands under way (see COVER_STATES).
+        self._commands_pending = 0
         # The response last taken over (ChannelState.serial).
         self._seen_serial = 0
         self._take_over_response()
@@ -182,6 +207,8 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
             ATTR_CHANNELS: [self.channel],
             ATTR_ELERO_STATE: status,
         }
+        if self._commands_pending and status in COVER_STATES:
+            return
         if status in ON_STATES:
             self._attr_is_on = True
         elif status in OFF_STATES:
@@ -213,11 +240,13 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
         """Set the optimistic state, send the command, write the state.
 
         The answer of the receiver arrives before the command returns and
-        replaces the optimistic state. While a button is held, the status
+        replaces the optimistic state, except for the COVER_STATES: these
+        count from the next status query on. While a button is held, the status
         queries wait (like before a timed STOP of a cover), so no other
         telegram goes between the press and the release.
         """
         self._attr_is_on = is_on
+        self._commands_pending += 1
         token = None
         if hold:
             token = self.coordinator.async_set_stop_deadline(
@@ -239,6 +268,7 @@ class EleroLight(CoordinatorEntity[EleroCoordinator], LightEntity):
         else:
             self.coordinator.async_process_responses()
         finally:
+            self._commands_pending -= 1
             if hold:
                 self.coordinator.async_set_stop_deadline(self.channel, None, token)
             self.async_write_ha_state()
