@@ -288,8 +288,8 @@
             "state": {
               "dim_up": "Fényerő fel",
               "dim_down": "Fényerő le",
-              "min_brightness": "1. tárolt fényerő (szellőztető)",
-              "max_brightness": "2. tárolt fényerő (köztes)"
+              "min_brightness": "Tárolt fényerő (FEL gomb)",
+              "max_brightness": "Tárolt fényerő (LE gomb)"
             }
           }
         }

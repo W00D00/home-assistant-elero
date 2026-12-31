@@ -288,8 +288,8 @@
             "state": {
               "dim_up": "Dim up",
               "dim_down": "Dim down",
-              "min_brightness": "Stored brightness 1 (ventilation)",
-              "max_brightness": "Stored brightness 2 (intermediate)"
+              "min_brightness": "Stored brightness (UP button)",
+              "max_brightness": "Stored brightness (DOWN button)"
             }
           }
         }

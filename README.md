@@ -917,8 +917,8 @@ The receiver is controlled like with a hand-held remote:
 | Turn off                    | STOP                                             |
 | Effect *Dim up*             | UP, held for the *Dim hold time*, then *button released* |
 | Effect *Dim down*           | DOWN, held for the *Dim hold time*, then *button released* |
-| Effect *Stored brightness 1 (ventilation)* (`min_brightness`)  | the ventilation command, see [Stored brightness](#stored-brightness)  |
-| Effect *Stored brightness 2 (intermediate)* (`max_brightness`) | the intermediate command, see [Stored brightness](#stored-brightness) |
+| Effect *Stored brightness (UP button)* (`min_brightness`)  | the ventilation command, see [Stored brightness](#stored-brightness)  |
+| Effect *Stored brightness (DOWN button)* (`max_brightness`) | the intermediate command, see [Stored brightness](#stored-brightness) |
 
 The effects are only offered for lights marked *Dimmable*. Elero dimmers do not
 report a brightness in percent, so the light has no brightness slider; it is
@@ -964,8 +964,16 @@ remote (see its manual); Home Assistant can only call them up:
 
 | Effect in the user interface         | Value in automations | Calls up                             |
 | ------------------------------------ | -------------------- | ------------------------------------ |
-| *Stored brightness 1 (ventilation)*  | `min_brightness`     | the level stored as ventilation      |
-| *Stored brightness 2 (intermediate)* | `max_brightness`     | the level stored as intermediate     |
+| *Stored brightness (UP button)*      | `min_brightness`     | the level stored with UP + STOP (the ventilation command) |
+| *Stored brightness (DOWN button)*    | `max_brightness`     | the level stored with DOWN + STOP (the intermediate command) |
+
+To store a level with a Weinor BiEasy 5M remote (tested by MatzeAb in
+[#98](https://github.com/W00D00/home-assistant-elero/issues/98)):
+
+- **UP button**: hold UP until the light has the level you want, then also
+  press STOP.
+- **DOWN button**: hold DOWN until the light has the level you want, then also
+  press STOP.
 
 They are **not** the darkest and the brightest level: which brightness you get
 depends only on what is stored in the receiver. Before version 4.20.3 they were
@@ -987,8 +995,8 @@ The state comes from the receiver. Some receivers report light states, others
 | -------------------------------------- | ------- |
 | `switching device switched on`         | **on**  |
 | `switching device switched off`        | **off** |
-| `intermediate position stop`           | **on** (stored brightness 2) |
-| `tilt ventilation position stop`       | **on** (stored brightness 1) |
+| `intermediate position stop`           | **on** (stored brightness, DOWN button) |
+| `tilt ventilation position stop`       | **on** (stored brightness, UP button) |
 | `top position stop`                    | **off** |
 | `bottom position stop`                 | **on** (full brightness) |
 | `stopped in undefined position`        | **on** (dimmed) |
@@ -1378,5 +1386,6 @@ Thanks to everyone who has contributed to this integration:
   led to the FAQ answer about it
   ([#92](https://github.com/W00D00/home-assistant-elero/issues/92), version 4.19.1)
 - [MatzeAb](https://github.com/MatzeAb): reported which states a Weinor LED
-  dimmer sends and that the two brightness effects had misleading names
+  dimmer sends and that the two brightness effects had misleading names, tested
+  the fix and found out how to store the levels with the remote
   ([#98](https://github.com/W00D00/home-assistant-elero/issues/98), version 4.20.3)

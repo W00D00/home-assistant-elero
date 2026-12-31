@@ -288,8 +288,8 @@
             "state": {
               "dim_up": "Heller dimmen",
               "dim_down": "Dunkler dimmen",
-              "min_brightness": "Gespeicherte Helligkeit 1 (Lüftung)",
-              "max_brightness": "Gespeicherte Helligkeit 2 (Zwischenposition)"
+              "min_brightness": "Gespeicherte Helligkeit (AUF-Taste)",
+              "max_brightness": "Gespeicherte Helligkeit (AB-Taste)"
             }
           }
         }
